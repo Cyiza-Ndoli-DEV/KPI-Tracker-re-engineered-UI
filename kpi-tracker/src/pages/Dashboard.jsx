@@ -1,10 +1,11 @@
-import { useId, useState } from 'react'
-import { Building2, CalendarDays, ChevronDown, Coins, Flag, Layers3, Network, Target, UserRound, UsersRound } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Building2, CalendarDays, Flag, Layers3, List, Network, Target, UserRound, UsersRound } from 'lucide-react'
 import { useStore, useCurrentUser } from '../store'
 import { byId, KPI_TYPES } from '../lib/calc'
-import { contributions, dashboardData, dashboardMonths, organisationPerformance, performance } from '../lib/dashboard'
-import { fmtCompact, fmtDate, fmtPct, fmtValue } from '../lib/utils'
-import { Link } from '../components/ui'
+import { contributions, dashboardData, dashboardMonths, kpisNeedingAttention, organisationPerformance, performance } from '../lib/dashboard'
+import { fmtDate, fmtPct } from '../lib/utils'
+import { Badge, Link, Modal } from '../components/ui'
 import { valueLabel } from '../components/KpiWidgets'
 import './dashboard.css'
 
@@ -16,25 +17,19 @@ const titles = {
 const percent = (value) => value == null ? '—' : fmtPct(value, 0)
 const tone = { 'On track': 'green', 'At risk': 'amber', Behind: 'red', Unassigned: 'neutral' }
 const clamp = (value) => Math.min(100, Math.max(0, value ?? 0))
-const money = (value) => 'UGX ' + fmtCompact(value)
 
-function Select({ label, value, onChange, children }) {
-  return (
-    <label className="field">
-      <span className="label">{label}</span>
-      <span className="pd-select">
-        <select value={value} onChange={onChange}>{children}</select>
-        <ChevronDown size={15} aria-hidden="true" />
-      </span>
-    </label>
-  )
-}
-
-function Metric({ icon: Icon, label, value, color = 'blue', children, identity }) {
-  return <section className={'pd-metric pd-' + (identity ? 'identity' : color)}>
+function Metric({ icon: Icon, label, value, color = 'blue', identity, onClick }) {
+  const className = 'pd-metric pd-' + (identity ? 'identity' : color)
+  const content = <>
     <span className="pd-metric-icon"><Icon size={33} aria-hidden="true" /></span>
-    <div><div className="pd-metric-label">{label}</div><strong className="pd-metric-value">{value}</strong>{children && <div className="pd-metric-detail">{children}</div>}</div>
-  </section>
+    <span><span className="pd-metric-label">{label}</span><strong className="pd-metric-value">{value}</strong></span>
+  </>
+  return onClick ? (
+    <button type="button" onClick={onClick} aria-haspopup="dialog" className={className + ' pd-metric-trigger'}>
+      {content}
+      <List className="pd-metric-action" size={16} aria-hidden="true" />
+    </button>
+  ) : <section className={className}>{content}</section>
 }
 
 function Panel({ title, icon: Icon, to, link, children, className = '' }) {
@@ -59,6 +54,7 @@ function Counts({ counts, legend = false }) {
 function Change({ current, previous, month }) {
   if (current == null || previous == null || !month) return null
   const diff = Math.round(current - previous)
+  if (diff === 0) return null
   return <span className={diff > 0 ? 'pd-growth' : diff < 0 ? 'pd-decline' : ''}>{diff > 0 ? '↑ +' : diff < 0 ? '↓ ' : ''}{diff} pp vs. {month.label}</span>
 }
 function Table({ columns, rows, empty = 'No data for this month.' }) {
@@ -80,17 +76,41 @@ function KpiTable({ rows, status, compact = false }) {
     })} />
 }
 
-function Trend({ points, format = percent, target, currency = false }) {
-  const fillId = useId()
-  const [monthKey, setMonthKey] = useState(null)
-  const active = points.find((point) => point.key === monthKey) || points.at(-1)
-  if (!active) return <p className="pd-empty">No months in this period.</p>
-  const measured = points.filter((point) => point.value != null)
-  const width = 640, height = 214, left = 77, right = 595, top = 21, bottom = 176
-  const high = Math.max(currency ? 1 : 100, ...points.map((point) => Math.max(point.target ?? target ?? 0, point.value ?? 0)))
-  const low = !currency && measured.length && measured.every(({ value }) => value >= 50) ? 50 : 0
-  const mark = (i) => low + (high - low) * i / 5
-  const y = (value) => bottom - (value - low) / (high - low) * (bottom - top)
+function KpiAttentionDialog({ rows, goals, onClose }) {
+  return createPortal(
+    <Modal title="KPIs needing attention" size="xl" onClose={onClose}
+      footer={<button type="button" className="btn" autoFocus onClick={onClose}>Close</button>}>
+      {rows.length ? (
+        <div className="scroll-x">
+          <table className="table">
+            <thead><tr><th>KPI</th><th>Goal</th><th>Target</th><th>Achieved</th><th>Progress</th><th>Status</th></tr></thead>
+            <tbody>{rows.map(({ id, to, kpi, stats, status }) => (
+              <tr key={id}>
+                <td><Link to={to} className="semi">{kpi.name}</Link><div className="small muted">{KPI_TYPES[kpi.type].label}</div></td>
+                <td>{byId(goals, kpi.goalId)?.name}</td>
+                <td>{valueLabel(kpi, stats.target)}</td>
+                <td>{valueLabel(kpi, stats.current)}</td>
+                <td>{percent(stats.progress)}</td>
+                <td><Badge tone={status === 'At risk' ? 'amber' : 'red'}>{status}</Badge></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      ) : <p className="muted">No KPIs need attention in this cycle.</p>}
+    </Modal>,
+    document.body,
+  )
+}
+
+function Trend({ points }) {
+  const active = points.at(-1)
+  const target = 100
+  if (!points.some(({ value }) => value != null)) return <p className="pd-empty">No progress to show for this cycle.</p>
+  const width = Math.max(640, 110 + points.length * 35)
+  const height = 226, left = 77, right = width - 45, top = 32, bottom = 188
+  const high = Math.ceil(Math.max(target, ...points.map((point) => point.value ?? 0)) / 25) * 25
+  const y = (value) => bottom - value / high * (bottom - top)
+  const marks = high === target ? [0, 50, 100] : [0, 50, 100, high]
   const x = (i) => points.length === 1 ? (left + right) / 2 : left + (right - left) * i / (points.length - 1)
   const plotted = points.flatMap((point, i) => point.value == null ? [] : [{ ...point, x: x(i), y: y(point.value) }])
   const segments = []
@@ -98,38 +118,33 @@ function Trend({ points, format = percent, target, currency = false }) {
     if (point.value == null || !segments.length) segments.push([])
     if (point.value != null) segments.at(-1).push(plotted.find((p) => p.key === point.key))
   }
-  const activeX = x(points.indexOf(active))
   return <div className="pd-chart">
-    <div className="pd-chart-key"><span>Achieved</span><span>Target</span></div>
-    <svg viewBox={'0 0 ' + width + ' ' + height} aria-hidden="true">
-      <defs><linearGradient id={fillId} x2="0" y2="1"><stop stopColor="#78b9fc" stopOpacity=".55" /><stop offset="1" stopColor="#eaf5ff" stopOpacity=".55" /></linearGradient></defs>
-      {Array.from({ length: 6 }, (_, i) => <g key={i}><line x1={left - 15} x2={right + 25} y1={y(mark(i))} y2={y(mark(i))} className="pd-gridline" /><text x={left - 23} y={y(mark(i)) + 5} textAnchor="end">{currency ? fmtCompact(mark(i)) : percent(mark(i))}</text></g>)}
-      <path d={'M' + (left - 15) + ',' + top + ' V' + bottom + ' H' + (right + 25)} className="pd-axis" />
-      {segments.filter((segment) => segment.length > 1).map((segment) => {
-        const first = segment[0], last = segment.at(-1)
-        const coordinates = segment.map((p) => p.x + ',' + p.y).join(' ')
-        return <g key={first.key}><polygon points={first.x + ',' + bottom + ' ' + coordinates + ' ' + last.x + ',' + bottom} fill={'url(#' + fillId + ')'} /><polyline points={coordinates} className="pd-line" /></g>
-      })}
-      <polyline points={points.map((point, i) => x(i) + ',' + y(point.target ?? target ?? 0)).join(' ')} className="pd-target-line" />
-      <line x1={activeX} x2={activeX} y1={top} y2={bottom} className="pd-chart-guide" />
-      {points.map((point, i) => <circle key={point.key} cx={x(i)} cy={y(point.target ?? target ?? 0)} r="4" className="pd-target-point" />)}
-      {plotted.map((p) => <circle key={p.key} cx={p.x} cy={p.y} r={p.key === active.key ? 7 : 5} className="pd-point" />)}
-      {points.map((point, i) => {
-        const hitWidth = points.length > 1 ? (right - left) / (points.length - 1) : 100
-        return <g key={point.key}><text x={x(i)} y={bottom + 23} textAnchor="middle">{point.short}</text>
-          <rect className="pd-chart-hit" x={x(i) - hitWidth / 2} y="0" width={hitWidth} height={height} onPointerEnter={() => setMonthKey(point.key)} onClick={() => setMonthKey(point.key)} /></g>
-      })}
-    </svg>
+    <div className="pd-chart-key"><span>Progress</span><span>100% target</span></div>
+    <div className="pd-chart-plot">
+      <svg viewBox={'0 0 ' + width + ' ' + height} role="group" aria-label="Monthly progress"
+        style={{ minWidth: Math.max(320, Math.round(width * .55)) }}>
+        {marks.map((mark) => (
+          <g key={mark}>
+            <line x1={left - 15} x2={right + 20} y1={y(mark)} y2={y(mark)}
+              className={mark === target ? 'pd-target-line' : 'pd-gridline'} />
+            <text x={left - 24} y={y(mark) + 4} textAnchor="end">{percent(mark)}</text>
+          </g>
+        ))}
+        {segments.filter((segment) => segment.length > 1).map((segment) => (
+          <polyline key={segment[0].key} points={segment.map((p) => p.x + ',' + p.y).join(' ')} className="pd-line" />
+        ))}
+        {plotted.map((p) => (
+          <g key={p.key} className="pd-chart-point" role="img" tabIndex={0} aria-label={p.label + ' progress ' + percent(p.value)}>
+            <circle cx={p.x} cy={p.y} r={11} fill="transparent" />
+            <circle cx={p.x} cy={p.y} r={p.key === active.key ? 5 : 3.5} className="pd-point" />
+            <text x={p.x} y={p.y - 12} textAnchor="middle" className="pd-point-label" aria-hidden="true">{percent(p.value)}</text>
+          </g>
+        ))}
+        {points.map((point, i) => <text key={point.key} x={x(i)} y={bottom + 23} textAnchor="middle">{point.short}</text>)}
+      </svg>
+    </div>
     <div className="pd-chart-detail">
-      <Select label="Chart month" value={active.key} onChange={(event) => setMonthKey(event.target.value)}>
-        {points.map((point) => <option key={point.key} value={point.key}>{point.label}</option>)}
-      </Select>
-      <div className="pd-chart-values" aria-live="polite"><span>Target <b>{format(active.target ?? target)}</b></span><span>Achieved <b>{active.value == null ? 'No result' : format(active.value)}</b></span></div>
-      {!currency && <Table columns={['KPI', 'Monthly target', 'Achieved']} rows={active.rows.map(({ id, kpi, stats, scope }) => [id,
-        <>{kpi.name}{scope && <small className="pd-chart-scope">{scope}</small>}</>,
-        fmtValue(kpi.type === 'completion' ? '%' : kpi.unit, stats.target, false),
-        stats.current == null ? 'No result' : fmtValue(kpi.type === 'completion' ? '%' : kpi.unit, stats.current, false),
-      ])} />}
+      <div className="pd-chart-values">As of {fmtDate(active.date)}</div>
     </div>
   </div>
 }
@@ -153,27 +168,23 @@ export default function Dashboard() {
   const { state } = useStore()
   const user = useCurrentUser()
   const cycle = byId(state.cycles, state.viewCycleId)
-  const [monthKey, setMonth] = useState('')
   const months = dashboardMonths(cycle)
-  const allMonths = monthKey === 'all'
-  const month = months.find(({ key }) => key === monthKey) || months.at(-1)
+  const month = months.at(-1)
   const admin = state.role === 'admin'
   const department = state.role === 'dept_head'
   const team = state.role === 'team_lead'
   return <div className="pd">
     <header className="pd-page-header">
       <h1>{titles[state.role] || 'My Performance Dashboard'}</h1>
-      {month && <Select label="Reporting month" value={allMonths ? 'all' : month.key} onChange={(e) => setMonth(e.target.value)}>
-        <option value="all">All months</option>
-        {months.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
-      </Select>}
     </header>
-    {cycle && month ? <DashboardContent {...{ state, user, cycle, month, months, allMonths, admin, department, team }} />
+    {cycle && month ? <DashboardContent {...{ state, user, cycle, month, months, admin, department, team }} />
       : <Panel title="No review cycle yet">{admin && <Link to="/cycles/new">Create a review cycle</Link>}</Panel>}
   </div>
 }
 
-function DashboardContent({ state, user, cycle, month, months, allMonths, admin, department, team }) {
+function DashboardContent({ state, user, cycle, month, months, admin, department, team }) {
+  const [attentionOpen, setAttentionOpen] = useState(false)
+  const attentionButton = useRef(null)
   const data = dashboardData(state, cycle)
   const managedDepartments = state.departments.filter((item) => item.headId === user.id)
   const managedTeams = state.teams.filter((item) => department ? managedDepartments.some(({ id }) => id === item.departmentId) : item.leadId === user.id)
@@ -184,23 +195,15 @@ function DashboardContent({ state, user, cycle, month, months, allMonths, admin,
   const scoreOf = (rows) => admin ? organisationPerformance(data.goalRows(rows)) : performance(rows, department || team)
   const rows = getRows(month.date)
   const score = scoreOf(rows)
-  const monthIndex = months.indexOf(month)
-  const chartMonths = allMonths ? months : months.slice(Math.max(0, monthIndex - 5), monthIndex + 1)
-  const previous = allMonths ? null : chartMonths.at(-2)
-  const periodKey = allMonths ? 'all' : month.key
+  const previous = months.at(-2)
   const counts = { 'On track': 0, 'At risk': 0, Behind: 0 }
   for (const { stats } of rows) counts[data.status(stats.progress)]++
-  const points = admin ? [] : chartMonths.map((item) => {
-    const rows = data.monthRows(item, ...scope)
-    return { ...item, rows, value: scoreOf(rows) }
-  })
-  const priorities = [...rows].filter(({ stats }) => data.status(stats.progress) !== 'On track').sort((a, b) => a.stats.progress - b.stats.progress).slice(0, 3)
-  const previousScore = previous ? scoreOf(getRows(previous.date)) : null
-  const revenue = admin && rows.find(({ kpi }) => kpi.type === 'sum' && kpi.unit === 'UGX' && /revenue/i.test(kpi.name))
+  const points = months.map((item) => ({ ...item, value: item === month ? score : scoreOf(getRows(item.date)) }))
+  const attention = kpisNeedingAttention(rows, data.status)
+  const priorities = attention.slice(0, 3)
+  const progressChart = <Panel title="Overall Progress Trend"><Trend points={points} /></Panel>
   const goals = admin ? data.goalRows(rows) : []
   const shares = department || team ? contributions(state, rows, team, month.date) : []
-  const orgShares = shares.filter(({ label, share }) => label === 'Organisation' && share != null)
-  const avgShare = orgShares.length ? orgShares.reduce((sum, { share }) => sum + share, 0) / orgShares.length : null
   const contributionPanel = <Panel title={team ? 'Contribution to Department & Organisation' : 'Contribution to Organisational KPIs'}>
     <Table columns={['KPI', 'Contribution', 'Achievement']} rows={shares.map(({ id, kpi, label, share, score }) => [id,
       <span className="pd-contribution"><Network size={19} aria-hidden="true" /><span>{kpi.name}<small>{label} · {KPI_TYPES[kpi.type].label}</small></span></span>,
@@ -208,36 +211,33 @@ function DashboardContent({ state, user, cycle, month, months, allMonths, admin,
     ])} />
   </Panel>
 
-  const scoreMetric = <Metric icon={Target} label={admin ? 'Overall Performance' : department ? 'Department Performance' : team ? 'Team Performance' : 'My Performance'} value={percent(score)}>
-    <Change current={score} previous={previousScore} month={previous} />
-  </Metric>
-  const kpiMetric = <Metric icon={Layers3} color="violet" label={department || team || admin ? 'KPIs' : 'My KPIs'} value={rows.length}><Counts counts={counts} /></Metric>
+  const scoreMetric = <Metric icon={Target} label="Overall Progress" value={percent(score)} />
+  const kpiMetric = <Metric icon={Layers3} color="violet" label={admin || department || team ? 'KPIs' : 'My KPIs'} value={rows.length} />
 
   if (admin) {
-    const revenueTotal = revenue ? data.revenueAt(revenue.kpi, month.date) : null
-    const revenueTarget = revenue ? Number(revenue.kpi.target) : null
-    const revenueProgress = revenueTarget > 0 ? revenueTotal / revenueTarget * 100 : null
-    const revenuePoints = chartMonths.map((item) => {
-      if (!revenue) return { ...item, value: null }
-      const monthly = data.monthRows(item).filter(({ kpi }) => kpi.id === revenue.kpi.id)
-      return { ...item, value: monthly.length ? monthly.reduce((sum, row) => sum + row.stats.current, 0) : null, target: monthly.reduce((sum, row) => sum + row.stats.target, 0) }
-    })
     return <>
-      <div className="pd-metrics pd-admin-metrics">
-        <Metric icon={Coins} color="green" label="Revenue (cycle to date)" value={revenue ? money(revenueTotal) : '—'}>{revenueProgress != null && <><span className="pd-growth">{percent(revenueProgress)} of {money(revenueTarget)} target</span><Bar value={revenueProgress} /></>}</Metric>
+      <div className="pd-metrics">
         {scoreMetric}{kpiMetric}
-        <Metric icon={Flag} label="Strategic Goals" value={goals.filter(({ score }) => data.status(score) === 'On track').length + ' / ' + goals.length}><span className="pd-growth">On track</span></Metric>
+        <Metric icon={Flag} label="Goals on track" value={goals.filter(({ score }) => data.status(score) === 'On track').length + ' / ' + goals.length} />
+        <Metric icon={CalendarDays} label="KPIs needing attention" value={attention.length} onClick={(event) => {
+          attentionButton.current = event.currentTarget
+          setAttentionOpen(true)
+        }} />
       </div>
+      {attentionOpen && <KpiAttentionDialog rows={attention} goals={goals} onClose={() => {
+        setAttentionOpen(false)
+        attentionButton.current?.focus()
+      }} />}
       <div className="pd-admin-columns">
         <div>
-          <Panel title="Monthly Revenue Performance">{revenue ? <Trend key={cycle.id + periodKey} points={revenuePoints} format={(value) => fmtValue('UGX', value, false)} currency /> : <p className="pd-empty">No revenue KPI for this period.</p>}</Panel>
+          {progressChart}
           <Panel title="Department Performance">
-            <Table columns={['Department', 'KPIs', 'Achievement', 'Status', ...(!allMonths ? ['Trend'] : [])]} rows={state.departments.map((item) => {
+            <Table columns={['Department', 'KPIs', 'Achievement', 'Status', 'Trend']} rows={state.departments.map((item) => {
               const scoped = (date) => data.rows(date, 'department', [item.id])
               const current = scoped(month.date)
               const score = performance(current)
               return [item.id, item.name, current.length, <Achievement score={score} />, <Status status={data.status(score)} />,
-                ...(!allMonths ? [<Change current={score} previous={previous ? performance(scoped(previous.date)) : null} month={previous} />] : [])]
+                <Change current={score} previous={previous ? performance(scoped(previous.date)) : null} month={previous} />]
             })} />
           </Panel>
         </div>
@@ -255,23 +255,19 @@ function DashboardContent({ state, user, cycle, month, months, allMonths, admin,
   const title = department ? 'KPI Performance (Department)' : team ? 'Team KPI Performance' : 'My KPI Performance'
   const pending = rows.filter(({ stats }) => stats.progress < 100).length
   return <>
-    <div className={'pd-metrics ' + (department || team ? 'pd-manager-metrics' : 'pd-staff-metrics')}>
+    <div className="pd-metrics">
       <Metric identity icon={department ? Building2 : team ? UsersRound : UserRound} label={department ? 'Department' : team ? 'Team' : 'Welcome,'}
         value={department ? managedDepartments.map(({ name }) => name).join(', ') || 'Unassigned' : team ? managedTeams.map(({ name }) => name).join(', ') || 'Unassigned' : user.name} />
       {scoreMetric}{kpiMetric}
-      {department && <Metric icon={Network} label="Teams" value={managedTeams.length} />}
       {(department || team) && <Metric icon={UsersRound} label="Team Members" value={members.length} />}
-      {team && <Metric icon={Flag} label="Org. Contribution" value={percent(avgShare)}>{orgShares.length > 0 && 'Across ' + orgShares.length + ' Sum KPIs'}</Metric>}
-      {!department && !team && <Metric icon={CalendarDays} label="KPI Actions" value={rows.length}>{pending} pending</Metric>}
+      {!department && !team && <Metric icon={CalendarDays} label="KPIs below target" value={pending} />}
     </div>
     <div className={'pd-pair ' + (department || team ? 'pd-manager-top' : 'pd-staff-top')}>
       <Panel title={title}><KpiTable rows={rows} status={data.status} /></Panel>
       {department || team ? contributionPanel : <Panel title="Overall Performance"><Donut value={score} counts={counts} /></Panel>}
     </div>
     <div className="pd-pair pd-bottom">
-      <Panel title={department ? 'Performance Trend (Department)' : team ? 'Team Trend' : 'Performance Trend'}>
-        <Trend key={cycle.id + state.role + periodKey} points={points} target={100} />
-      </Panel>
+      {progressChart}
       {team ? <Panel title="Individual Performance (Team Members)" to="/reports?tab=individuals" link="View team details">
         <Table columns={['Team Member', 'KPI Achievement', 'Status']} rows={members.map((person) => {
           const score = performance(data.rows(month.date, 'individual', [person.id]), false)

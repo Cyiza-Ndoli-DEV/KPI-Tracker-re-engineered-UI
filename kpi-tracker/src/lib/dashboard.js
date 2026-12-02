@@ -1,5 +1,5 @@
-import { bandsOf, byId, cycleGoals, goalKpis, hasLeft, kpiPeriods, nodeStats, progressOf, unitName } from './calc'
-import { daysBetween, maxISO, minISO, todayISO } from './utils'
+import { bandsOf, byId, cycleGoals, goalKpis, hasLeft, kpiPeriods, nodeStats } from './calc'
+import { maxISO, minISO, todayISO } from './utils'
 
 const monthLabel = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
@@ -20,8 +20,15 @@ export function dashboardMonths(cycle) {
   return months
 }
 
+export function kpisNeedingAttention(rows, status) {
+  return rows.flatMap((row) => {
+    const label = status(row.stats.progress)
+    return label === 'At risk' || label === 'Behind' ? [{ ...row, status: label }] : []
+  }).sort((a, b) => a.stats.progress - b.stats.progress)
+}
+
 export function dashboardData(state, cycle) {
-  const goals = cycleGoals(state, cycle.id).filter((goal) => goal.status !== 'draft')
+  const goals = cycleGoals(state, cycle.id).filter(({ status }) => status !== 'draft')
   const kpis = goals.flatMap((goal) => goalKpis(state, goal.id))
   const periods = new Map(kpis.map((kpi) => [kpi.id, kpiPeriods(state, kpi.id)]))
   const allocations = new Map()
@@ -52,34 +59,6 @@ export function dashboardData(state, cycle) {
     }))
   }
 
-  function monthRows(month, level, ids = []) {
-    const monthState = { ...state, updates: state.updates.filter(({ date }) => date >= month.start && date <= month.date) }
-    return kpis.flatMap((kpi) => periods.get(kpi.id)
-      .filter((period) => period.startDate <= month.date && period.endDate >= month.start)
-      .flatMap((period) => {
-        const nodes = level
-          ? (allocations.get(period.id) || []).filter((alloc) => alloc.level === level && ids.includes(alloc.unitId))
-          : [null]
-        return nodes.flatMap((alloc) => {
-          const start = maxISO(period.startDate, alloc?.startDate || period.startDate, alloc?.joinedDate || period.startDate)
-          const end = minISO(period.endDate, alloc?.endDate || period.endDate)
-          const windowStart = maxISO(start, month.start)
-          const windowEnd = minISO(end, month.end)
-          if (windowStart > month.date || windowStart > windowEnd || hasLeft(alloc, windowStart)) return []
-          const stats = nodeStats(monthState, kpi, period, alloc, minISO(windowEnd, month.date))
-          const target = kpi.type === 'sum' ? stats.target * daysBetween(windowStart, windowEnd) / daysBetween(start, end) : stats.target
-          const current = kpi.type === 'sum' || stats.hasData ? stats.current : null
-          return [{ id: alloc?.id || period.id, kpi, scope: ids.length > 1 && alloc ? unitName(state, alloc) : null, stats: { current, target, progress: current == null ? null : progressOf(current, stats.start, target) } }]
-        })
-      }))
-  }
-
-  function revenueAt(kpi, date) {
-    return periods.get(kpi.id)
-      .filter((period) => period.startDate <= date)
-      .reduce((total, period) => total + nodeStats(state, kpi, period, null, date).current, 0)
-  }
-
   function status(score) {
     if (score === null) return 'Unassigned'
     const bands = bandsOf(state)
@@ -87,7 +66,7 @@ export function dashboardData(state, cycle) {
     return score >= (bands.find((band) => band.key === 'needs')?.min ?? 50) ? 'At risk' : 'Behind'
   }
 
-  return { rows, monthRows, goalRows, status, revenueAt }
+  return { rows, goalRows, status }
 }
 
 export function performance(rows, weighted = true) {
