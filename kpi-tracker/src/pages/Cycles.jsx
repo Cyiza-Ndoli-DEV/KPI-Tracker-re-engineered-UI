@@ -67,7 +67,7 @@ export default function Cycles() {
                   {c.status === 'draft' && <button className="btn primary sm" onClick={() => doActivate(c)}><Play size={14} /> Activate</button>}
                   {c.status === 'active' && <button className="btn danger sm" onClick={() => doEnd(c)}><Square size={14} /> End cycle</button>}
                   {goals.length > 0 && <button className="btn secondary sm" onClick={() => setReuse(c)}><Copy size={14} /> Start next cycle from this one</button>}
-                  <button className="btn ghost sm" onClick={() => { setViewCycle(c.id); navigate('/') }}>Open <ArrowRight size={14} /></button>
+                  <button className="btn ghost sm" onClick={() => { setViewCycle(c.id); navigate(`/cycles/${c.id}`) }}>Open <ArrowRight size={14} /></button>
                   <button className="btn ghost sm" style={{ color: 'var(--red)' }} onClick={() => (state.cycles.length === 1 ? toast('This is the only review cycle. Create another one before deleting it.', 'error') : setDeleting(c))}><Trash2 size={14} /> Delete</button>
                 </div>
               </div>

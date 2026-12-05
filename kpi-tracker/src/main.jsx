@@ -5,6 +5,7 @@ import Layout, { NAV, allowed } from './components/Layout'
 import Dashboard from './pages/Dashboard'
 import Cycles from './pages/Cycles'
 import CycleForm from './pages/CycleForm'
+import CycleDetail from './pages/CycleDetail'
 import Goals from './pages/Goals'
 import Kpis from './pages/Kpis'
 import KpiNodeDetail from './pages/KpiNodeDetail'
@@ -41,6 +42,7 @@ function Router() {
   else if (!a) page = <Dashboard />
   else if (a === 'cycles' && b === 'new') page = <CycleForm key="new" />
   else if (a === 'cycles' && b && route.parts[2] === 'edit') page = <CycleForm key={b} id={b} />
+  else if (a === 'cycles' && b) page = <CycleDetail id={b} />
   else if (a === 'cycles') page = <Cycles />
   else if (a === 'goals' && b) page = <GoalDetail key={b} id={b} />
   else if (a === 'goals') page = <Goals />

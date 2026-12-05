@@ -38,6 +38,9 @@ export default function Layout({ route, children }) {
   const isActive = (to) => to === '/' ? route.path === '/' : route.path.startsWith(to) ||
     (to === '/reports' && route.parts[0] === 'rankings')
   const first = route.parts[0] || ''
+  const detailCycle = first === 'cycles' && state.role === 'admin' && route.parts.length === 2
+    ? byId(state.cycles, route.parts[1])
+    : null
   const ratingsLabel = state.role === 'admin' ? 'Organizational Fit' : 'Ratings'
 
   return (
@@ -92,7 +95,11 @@ export default function Layout({ route, children }) {
             <span className="crumb-chip"><CalendarDays size={13} /> Today: {fmtDate(todayISO())}</span>
             <label className="crumb-field">
               Cycle
-              <select value={state.viewCycleId} onChange={(e) => setViewCycle(e.target.value)}>
+              <select value={detailCycle?.id ?? state.viewCycleId} onChange={(e) => {
+                const id = e.target.value
+                setViewCycle(id)
+                if (detailCycle) navigate(`/cycles/${id}`)
+              }}>
                 {state.cycles.map((c) => (
                   <option key={c.id} value={c.id}>{c.name} ({c.status})</option>
                 ))}
