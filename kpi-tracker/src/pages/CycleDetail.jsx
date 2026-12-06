@@ -60,12 +60,13 @@ export default function CycleDetail({ id }) {
         {goals.length ? (
           <table className="table">
             <thead>
-              <tr><th scope="col">Goal</th><th scope="col">Progress</th></tr>
+              <tr><th scope="col">Goal</th><th scope="col">Description</th><th scope="col">Progress</th></tr>
             </thead>
             <tbody>
               {goals.map(({ goal, progress }) => (
                 <tr key={goal.id}>
                   <td><Link to={`/goals/${goal.id}`} className="semi">{goal.name}</Link></td>
+                  <td className="small muted" style={{ overflowWrap: 'anywhere' }}>{goal.description?.trim() || '—'}</td>
                   <td><div className="row wrap gap-6">
                     <ScoreDot value={progress} />
                     {reachedTarget.has(goal.id) && <span className="badge green">Target reached</span>}
