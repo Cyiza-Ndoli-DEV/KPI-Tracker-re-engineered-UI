@@ -43,6 +43,42 @@ export function StoreProvider({ children }) {
     })
     const log = (n, entry) => n.audit.unshift({ id: uid('au'), at: nowISO(), who: currentUserId(n), ...entry })
     const staffName = (n, id) => byId(n.staff, id)?.name || id
+    const saveTeam = (n, { id, name, departmentId, leadId = null, memberIds = [], description = '' }, editing = false) => {
+      if (n.role !== 'admin') return
+      const team = byId(n.teams, id)
+      if (editing ? !team : team) return
+      departmentId = team?.departmentId ?? departmentId
+      const department = byId(n.departments, departmentId)
+      name = name.trim()
+      if (!department || !name || n.teams.some((item) => item.id !== id &&
+        item.departmentId === departmentId && item.name.trim().toLowerCase() === name.toLowerCase())) return
+
+      const selected = new Set(memberIds)
+      if (leadId) selected.add(leadId)
+      const eligible = (person) => person?.departmentId === departmentId && person.active !== false
+      if ([...selected].some((personId) => !eligible(byId(n.staff, personId)))) return
+
+      const summary = (lead, members) => [
+        `Lead: ${lead ? staffName(n, lead) : 'Unassigned'}`,
+        `Members: ${members.map((person) => person.name).join(', ') || 'None'}`,
+      ].join(' | ')
+      const previous = n.staff.filter((person) => person.teamId === id)
+      const oldValue = team ? summary(team.leadId, previous) : '—'
+      if (team) Object.assign(team, { name, leadId })
+      else n.teams.push({ id, name, departmentId, leadId, description })
+
+      for (const person of previous) {
+        if (eligible(person) && !selected.has(person.id)) person.teamId = null
+      }
+      for (const personId of selected) byId(n.staff, personId).teamId = id
+      for (const other of n.teams) {
+        if (other.id === id || !selected.has(other.leadId)) continue
+        log(n, { action: 'Team lead removed', subject: other.name, oldValue: staffName(n, other.leadId), newValue: 'Unassigned' })
+        other.leadId = null
+      }
+      log(n, { action: team ? 'Team updated' : 'Team created', subject: `${name} (${department.name})`, oldValue,
+        newValue: summary(leadId, n.staff.filter((person) => person.teamId === id)) })
+    }
 
     /** Recalculate absolute targets for every Sum allocation below a node after percentages change. */
     const retarget = (n, kpi, period, parentId, parentTarget) => {
@@ -57,11 +93,10 @@ export function StoreProvider({ children }) {
       setDemoUser: (id) => mutate((n) => {
         const person = byId(n.staff, id)
         if (!person || person.active === false) return
-        const seededRole = Object.keys(ROLES).find((role) => ROLES[role].userId === id)
-        n.role = seededRole || (
-          n.departments.some((department) => department.headId === id) ? 'dept_head'
-            : n.teams.some((team) => team.leadId === id) ? 'team_lead' : 'employee'
-        )
+        n.role = id === ROLES.admin.userId ? 'admin'
+          : n.departments.some((department) => department.headId === id) ? 'dept_head'
+            : n.teams.some((team) => team.leadId === id) ? 'team_lead'
+              : id === ROLES.employee2.userId ? 'employee2' : 'employee'
         n.demoUserId = id
       }),
       setViewCycle: (id) => mutate((n) => { n.viewCycleId = id }),
@@ -307,10 +342,22 @@ export function StoreProvider({ children }) {
       }),
 
       // ---------- org structure ----------
-      createTeam: ({ id = uid('t'), name, departmentId, leadId, memberIds = [], description = '' }) => mutate((n) => {
-        n.teams.push({ id, name, departmentId, leadId, description })
-        for (const sid of new Set([leadId, ...memberIds].filter(Boolean))) byId(n.staff, sid).teamId = id
-        log(n, { action: 'Team created', subject: `${name} (${byId(n.departments, departmentId).name})`, oldValue: '—', newValue: `${memberIds.length + (leadId ? 1 : 0)} member(s)` })
+      createTeam: (team) => mutate((n) => saveTeam(n, { id: uid('t'), ...team })),
+      updateTeam: (id, changes) => mutate((n) => saveTeam(n, { ...changes, id }, true)),
+      changeTeamMembership: (staffId, sourceId, destinationId = null) => mutate((n) => {
+        const person = byId(n.staff, staffId)
+        const source = byId(n.teams, sourceId)
+        const destination = byId(n.teams, destinationId)
+        if (n.role !== 'admin' || !source || person?.teamId !== sourceId || person.active === false) return
+        if (destinationId && (!destination || destinationId === sourceId || destination.departmentId !== person.departmentId)) return
+
+        person.teamId = destinationId
+        if (source.leadId === staffId) {
+          source.leadId = null
+          log(n, { action: 'Team lead removed', subject: source.name, oldValue: person.name, newValue: 'Unassigned' })
+        }
+        log(n, { action: destination ? 'Team member moved' : 'Team member removed', subject: person.name,
+          oldValue: source.name, newValue: destination?.name ?? 'No team' })
       }),
 
       // ---------- results ----------

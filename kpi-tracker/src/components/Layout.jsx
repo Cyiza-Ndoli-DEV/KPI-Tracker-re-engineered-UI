@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LayoutDashboard, CalendarRange, Target, ClipboardCheck, UserCheck, Settings, Gauge, BarChart3, CalendarDays, ArrowLeft, AlignLeft, CircleUserRound, Power, User, HeartHandshake } from 'lucide-react'
+import { LayoutDashboard, CalendarRange, Target, ClipboardCheck, UserCheck, Settings, Gauge, BarChart3, CalendarDays, ArrowLeft, AlignLeft, CircleUserRound, Power, User, HeartHandshake, Building2 } from 'lucide-react'
 import { useStore, useCurrentUser, currentUserId } from '../store'
 import { ROLES } from '../data/seed'
 import { Link, navigate, useFeedback } from './ui'
@@ -18,6 +18,7 @@ export const NAV = [
   { to: '/reports', label: 'Reports', icon: BarChart3, roles: 'all' },
   { to: '/org-fit', label: 'Ratings', icon: HeartHandshake, roles: 'all' },
   { to: '/keeper-test', label: 'Keeper Test', icon: ClipboardCheck, permission: canSubmitKeeperTest },
+  { to: '/departments-teams', label: 'Departments and Teams', icon: Building2, roles: ['admin'] },
   { to: '/admin', label: 'Admin Settings', icon: Settings, roles: ['admin'], count: 'requests' },
 ]
 
@@ -25,7 +26,7 @@ export const allowed = (item, state) => item.permission
   ? item.permission(state, currentUserId(state))
   : !item.roles || item.roles === 'all' || item.roles.includes(state.role)
 
-const PAGE_LABEL = { '': 'Dashboard', cycles: 'Review Cycles', goals: 'Goals', kpis: 'KPIs', wizard: 'Goal Setup Wizard', drafts: 'Drafts', 'my-kpis': 'My KPIs', rankings: 'Reports', reports: 'Reports', admin: 'Admin Settings' }
+const PAGE_LABEL = { '': 'Dashboard', cycles: 'Review Cycles', goals: 'Goals', kpis: 'KPIs', wizard: 'Goal Setup Wizard', drafts: 'Drafts', 'my-kpis': 'My KPIs', rankings: 'Reports', reports: 'Reports', 'departments-teams': 'Departments and Teams', admin: 'Admin Settings' }
 
 export default function Layout({ route, children }) {
   const { state, setDemoUser, setViewCycle } = useStore()

@@ -607,30 +607,35 @@ function StepTeams({ state, draft, up, kpi, fieldErr, goTo }) {
   )
 }
 
-export function CreateTeamModal({ deptId, onClose }) {
-  const { state, createTeam } = useStore()
+export function CreateTeamModal({ deptId, team, onClose }) {
+  const { state, createTeam, updateTeam } = useStore()
   const { toast } = useFeedback()
   const dept = byId(state.departments, deptId)
   const deptStaff = state.staff.filter((s) => s.departmentId === deptId && s.active !== false)
-  const [name, setName] = useState('')
-  const [leadId, setLeadId] = useState('')
-  const [members, setMembers] = useState([])
+  const [name, setName] = useState(team?.name ?? '')
+  const [leadId, setLeadId] = useState(() => deptStaff.some((s) => s.id === team?.leadId) ? team.leadId : '')
+  const [members, setMembers] = useState(() => team ? deptStaff.filter((s) => s.teamId === team.id).map((s) => s.id) : [])
   const [tried, setTried] = useState(false)
-  const dup = state.teams.some((t) => t.departmentId === deptId && t.name.trim().toLowerCase() === name.trim().toLowerCase())
+  const dup = state.teams.some((t) => t.id !== team?.id && t.departmentId === deptId && t.name.trim().toLowerCase() === name.trim().toLowerCase())
   const nameErr = tried && (!name.trim() ? 'Team name is required.' : dup ? 'Team name already exists in this department, use another name.' : '')
+  const selectedIds = [...new Set(leadId ? [...members, leadId] : members)]
+  const transfers = deptStaff.filter((s) => selectedIds.includes(s.id) && s.teamId && s.teamId !== team?.id)
+  const formerTeams = state.teams.filter((t) => t.id !== team?.id && selectedIds.includes(t.leadId))
   const save = () => {
     setTried(true)
     if (!name.trim() || dup) return
-    createTeam({ name: name.trim(), departmentId: deptId, leadId: leadId || null, memberIds: members })
-    toast(`Team "${name}" created in ${dept.name}.`)
+    const changes = { name: name.trim(), departmentId: deptId, leadId: leadId || null, memberIds: members }
+    if (team) updateTeam(team.id, changes)
+    else createTeam(changes)
+    toast(`Team "${changes.name}" ${team ? 'updated' : 'created'} in ${dept.name}.`)
     onClose()
   }
   return (
     <Modal
-      title={`Create a team in ${dept.name}`}
+      title={team ? `Edit ${team.name}` : `Create a team in ${dept.name}`}
       icon={<UsersRound size={20} />}
       onClose={onClose}
-      footer={<><button className="btn secondary" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Create team</button></>}
+      footer={<><button className="btn secondary" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>{team ? 'Save changes' : 'Create team'}</button></>}
     >
       <div className="col gap-16">
         <Field label="Team name" required error={nameErr || undefined}>
@@ -643,12 +648,10 @@ export function CreateTeamModal({ deptId, onClose }) {
           </select>
         </Field>
         <div className="row wrap gap-8 small"><span className="badge gray">No team</span> {deptStaff.filter((s) => !s.teamId).length} people <span className="badge green">In a team</span> {deptStaff.filter((s) => s.teamId).length} people</div>
-        <StaffPicker state={state} candidates={deptStaff} selectedIds={members} teamFilter defaultOpen onToggle={(id) => setMembers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]))} title="Add members" />
-        {members.length > 0 && (
-          <div className="row wrap">
-            {members.map((id) => <span key={id} className="chip">{byId(state.staff, id).name}</span>)}
-          </div>
-        )}
+        <StaffPicker state={state} candidates={deptStaff.filter((s) => s.id !== leadId)} selectedIds={members.filter((id) => id !== leadId)} teamFilter defaultOpen onToggle={(id) => setMembers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]))} title="Team members" />
+        {leadId && <p className="small muted">The team lead is automatically included in the team.</p>}
+        {transfers.length > 0 && <p className="small muted">Moving from another team: {transfers.map((s) => s.name).join(', ')}.</p>}
+        {formerTeams.length > 0 && <p className="small muted">Teams that will need a new lead: {formerTeams.map((t) => t.name).join(', ')}.</p>}
       </div>
     </Modal>
   )

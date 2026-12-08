@@ -17,6 +17,7 @@ import Wizard from './pages/Wizard'
 import Drafts from './pages/Drafts'
 import MyKpis from './pages/MyKpis'
 import Admin from './pages/Admin'
+import DepartmentsTeams from './pages/DepartmentsTeams'
 import OrgFit from './pages/OrgFit'
 import KeeperTest from './pages/KeeperTest'
 import { ShieldAlert } from 'lucide-react'
@@ -58,6 +59,7 @@ function Router() {
   else if (a === 'reports') page = <Reports key={`${currentUserId(state)}-${state.viewCycleId}-${route.query.tab || ''}`} query={route.query} />
   else if (a === 'org-fit') page = <OrgFit />
   else if (a === 'keeper-test') page = <KeeperTest key={`${userId}-${state.viewCycleId}`} />
+  else if (a === 'departments-teams') page = <DepartmentsTeams />
   else if (a === 'admin') page = <Admin />
   else page = <Empty title="Page not found" action={<Link to="/" className="btn primary">Go home</Link>} />
 
