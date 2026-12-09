@@ -32,7 +32,6 @@ export default function Kpis() {
 
   const all = useMemo(() => kpiNodes(state, cycle.id), [state, cycle.id])
   const base = all.filter((n) => (goalId === 'all' || n.goal.id === goalId) && (type === 'all' || n.kpi.type === type) && !n.alloc?.leftDate)
-  const counts = Object.fromEntries(LEVELS.map((l) => [l, base.filter((n) => n.level === l).length]))
 
   // owner options: every unit / person that holds at least one KPI share, grouped by level
   const owners = LEVELS.slice(1).map((l) => ({
@@ -74,13 +73,13 @@ export default function Kpis() {
         {isAdmin && cycle.status !== 'ended' && <Link to="/wizard" className="btn primary"><Wand2 size={16} /> Set up a goal with KPIs</Link>}
       </div>
 
-      <div className="card" style={{ overflowX: 'auto' }}>
-        <div style={{ padding: '0 14px' }}>
-          <Tabs value={level} onChange={(key) => { setLevel(key); setOwner('all') }} tabs={[
-            { key: 'all', label: 'All', count: base.length },
-            ...LEVELS.map((key) => ({ key, label: LEVEL_NAME[key], count: counts[key] })),
-          ]} />
-        </div>
+      <div className="kpi-level-tabs">
+        <Tabs value={level} onChange={(key) => { setLevel(key); setOwner('all') }} tabs={[
+          { key: 'all', label: 'All' },
+          ...LEVELS.map((key) => ({ key, label: LEVEL_NAME[key] })),
+        ]} />
+      </div>
+      <div className="kpi-list">
         <div className="row wrap table-toolbar filter-toolbar">
           <SearchField label="Search KPI, owner or goal" value={q} onChange={setQ} style={{ width: 230 }} />
           <label className="filter-field">Owner
