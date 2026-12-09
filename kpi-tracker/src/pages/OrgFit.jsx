@@ -4,7 +4,7 @@ import { CalendarClock, PencilLine, Star, Trash2, Users } from 'lucide-react'
 import { Avatar, Badge, Field, Modal, ScoreDot, Tabs, useFeedback } from '../components/ui'
 import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, ratingCategoryType, ratingHistory, ratingSection, ratingSetupError, ratingStatus, starPoints, validRatings } from '../lib/orgFit'
 import { band, byId, personScore } from '../lib/calc'
-import { fmtDate, uid } from '../lib/utils'
+import { fmtDate, fmtPct, uid } from '../lib/utils'
 import KeeperTestResponses from './KeeperTestResponses'
 
 /** Organizational Fit scores — its own page in the side menu (moved out of Admin Settings). */
@@ -293,7 +293,7 @@ function OrgFitPanel({ cycle }) {
         </table>
       </div>
       {!people.length && <p className="card-pad small muted">No people match these filters.</p>}
-      {selected && <RatingResults employee={selected} month={month}
+      {selected && <RatingResults employee={selected} month={month} score={personScore(state, selected.id, cycle.id)}
         ratings={ratings.filter((entry) => entry.staffId === selected.id)} staff={state.staff}
         onClose={() => setSelected(null)} />}
     </div>
@@ -301,7 +301,7 @@ function OrgFitPanel({ cycle }) {
 }
 
 
-function RatingResults({ employee, month, ratings, staff, onClose }) {
+function RatingResults({ employee, month, ratings, score, staff, onClose }) {
   const [tab, setTab] = useState('details')
   const sections = new Map()
   const summaries = new Map()
@@ -320,7 +320,7 @@ function RatingResults({ employee, month, ratings, staff, onClose }) {
       summary.scores.push(stars)
     })
   }
-  const average = (scores) => (scores.reduce((total, score) => total + score, 0) / scores.length).toFixed(2)
+  const average = (scores) => scores.reduce((total, score) => total + score, 0) / scores.length
 
   return (
     <Modal title="Rating results" sub={employee.name + ' · ' + (month === 'all' ? 'All months' : monthLabel(month))} size="rating-modal" onClose={onClose}
@@ -330,12 +330,17 @@ function RatingResults({ employee, month, ratings, staff, onClose }) {
         <div className="col gap-20 mt-12">
           {[...summaries].map(([key, { name, scores, criteria }]) => (
             <section key={key}>
-              <div className="rating-dimension"><h3>{name}</h3><b>{average(scores)} / 5</b></div>
+              <div className="rating-dimension"><h3>{name}</h3><b>{average(scores).toFixed(2)} / 5 ({fmtPct(average(scores) / 5 * 100, 2)})</b></div>
               {[...criteria].map(([criterion, values]) => (
-                <div className="rating-dimension" key={criterion}><span>{criterion}</span><span>{average(values)} / 5</span></div>
+                <div className="rating-dimension" key={criterion}><span>{criterion}</span><span>{average(values).toFixed(2)} / 5</span></div>
               ))}
             </section>
           ))}
+          <section className="col gap-6 small">
+            <p className="muted">Category rating percentage = average stars ÷ 5 × 100.</p>
+            <p className="muted">Cycle Org Fit percentage = weighted rating points earned ÷ maximum points × 100.</p>
+            <p><strong>Final cycle score</strong> = ({fmtPct(score.kpiPart ?? 0, 2)} KPI × {score.weights.kpiWeight}%) + ({fmtPct(score.orgFit ?? 0, 2)} Org Fit × {score.weights.orgFitWeight}%) = <strong>{fmtPct(score.final, 2)}</strong></p>
+          </section>
         </div>
       ) : (
         <div className="col gap-20">
