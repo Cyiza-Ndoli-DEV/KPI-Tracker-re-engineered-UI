@@ -32,6 +32,7 @@ export default function Kpis() {
 
   const all = useMemo(() => kpiNodes(state, cycle.id), [state, cycle.id])
   const base = all.filter((n) => (goalId === 'all' || n.goal.id === goalId) && (type === 'all' || n.kpi.type === type) && !n.alloc?.leftDate)
+  const counts = Object.fromEntries(LEVELS.map((key) => [key, base.filter((n) => n.level === key).length]))
 
   // owner options: every unit / person that holds at least one KPI share, grouped by level
   const owners = LEVELS.slice(1).map((l) => ({
@@ -75,8 +76,8 @@ export default function Kpis() {
 
       <div className="kpi-level-tabs">
         <Tabs value={level} onChange={(key) => { setLevel(key); setOwner('all') }} tabs={[
-          { key: 'all', label: 'All' },
-          ...LEVELS.map((key) => ({ key, label: LEVEL_NAME[key] })),
+          { key: 'all', label: 'All', count: base.length },
+          ...LEVELS.map((key) => ({ key, label: LEVEL_NAME[key], count: counts[key] })),
         ]} />
       </div>
       <div className="kpi-list">
