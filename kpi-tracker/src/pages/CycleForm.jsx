@@ -55,7 +55,7 @@ export default function CycleForm({ id }) {
   }
 
   return (
-    <div className="col gap-16" style={{ maxWidth: 980 }}>
+    <div className="col gap-16" style={cycle ? { maxWidth: 980 } : undefined}>
       <div>
         <BackLink to="/cycles" label="Review cycles" />
         <div className="page-head" style={{ marginBottom: 0 }}>

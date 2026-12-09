@@ -13,6 +13,11 @@ const tabs = [
   { key: 'teams', label: 'Teams', icon: <UsersRound size={15} /> },
 ]
 
+const teamDetailsTabs = [
+  { key: 'members', label: 'Members' },
+  { key: 'kpis', label: 'KPIs' },
+]
+
 export default function DepartmentsTeams() {
   const { state } = useStore()
   const [tab, setTab] = useState('departments')
@@ -83,6 +88,7 @@ export default function DepartmentsTeams() {
 function TeamDetails({ teamId, onClose }) {
   const { state, changeTeamMembership } = useStore()
   const { toast } = useFeedback()
+  const [tab, setTab] = useState('members')
   const [change, setChange] = useState(null)
   const [destinationId, setDestinationId] = useState('')
   const team = byId(state.teams, teamId)
@@ -111,42 +117,47 @@ function TeamDetails({ teamId, onClose }) {
       <div className="col gap-16">
         {team.description && <p>{team.description}</p>}
         <div><strong>Team lead:</strong> {byId(state.staff, team.leadId)?.name ?? 'Unassigned'}</div>
-        <UnitKpis state={state} level="team" unitId={teamId} />
-        {members.length ? (
-          <div className="scroll-x">
-            <table className="table">
-              <thead><tr><th scope="col">Member</th><th scope="col">Actions</th></tr></thead>
-              <tbody>
-                {members.map((member) => (
-                  <tr key={member.id}>
-                    <td><div className="semi">{member.name}</div><div className="small muted">{member.title}</div></td>
-                    <td><div className="row wrap gap-6">
-                      <button className="btn secondary sm" disabled={!otherTeams} aria-label={`Move ${member.name}`} onClick={() => select(member.id, 'move')}>Move</button>
-                      <button className="btn ghost sm" aria-label={`Remove ${member.name} from team`} onClick={() => select(member.id, 'remove')}>Remove</button>
-                    </div></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <p className="small muted">This team has no members.</p>}
-        {person && (
-          <section className="card card-body col gap-10">
-            <h3>{moving ? `Move ${person.name}` : `Remove ${person.name} from ${team.name}?`}</h3>
-            {moving && (
-              <Field label="Destination team">
-                <select className="select" value={destinationId} onChange={(event) => setDestinationId(event.target.value)}>
-                  <option value="">Select a team</option>
-                  {destinations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </Field>
+        <Tabs tabs={teamDetailsTabs} value={tab} onChange={setTab} />
+        {tab === 'kpis' && <UnitKpis state={state} level="team" unitId={teamId} showHeading={false} />}
+        {tab === 'members' && (
+          <div className="col gap-16">
+            {members.length ? (
+              <div className="scroll-x">
+                <table className="table">
+                  <thead><tr><th scope="col">Member</th><th scope="col">Actions</th></tr></thead>
+                  <tbody>
+                    {members.map((member) => (
+                      <tr key={member.id}>
+                        <td><div className="semi">{member.name}</div><div className="small muted">{member.title}</div></td>
+                        <td><div className="row wrap gap-6">
+                          <button className="btn secondary sm" disabled={!otherTeams} aria-label={`Move ${member.name}`} onClick={() => select(member.id, 'move')}>Move</button>
+                          <button className="btn ghost sm" aria-label={`Remove ${member.name} from team`} onClick={() => select(member.id, 'remove')}>Remove</button>
+                        </div></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="small muted">This team has no members.</p>}
+            {person && (
+              <section className="card card-body col gap-10">
+                <h3>{moving ? `Move ${person.name}` : `Remove ${person.name} from ${team.name}?`}</h3>
+                {moving && (
+                  <Field label="Destination team">
+                    <select className="select" value={destinationId} onChange={(event) => setDestinationId(event.target.value)}>
+                      <option value="">Select a team</option>
+                      {destinations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  </Field>
+                )}
+                {person.id === team.leadId && <p className="small muted">{team.name} will need a new lead.</p>}
+                <div className="row gap-6">
+                  <button className="btn secondary sm" onClick={() => setChange(null)}>Cancel</button>
+                  <button className="btn primary sm" disabled={moving && !destinationId} onClick={save}>{moving ? 'Move member' : 'Remove member'}</button>
+                </div>
+              </section>
             )}
-            {person.id === team.leadId && <p className="small muted">{team.name} will need a new lead.</p>}
-            <div className="row gap-6">
-              <button className="btn secondary sm" onClick={() => setChange(null)}>Cancel</button>
-              <button className="btn primary sm" disabled={moving && !destinationId} onClick={save}>{moving ? 'Move member' : 'Remove member'}</button>
-            </div>
-          </section>
+          </div>
         )}
       </div>
     </Modal>
@@ -234,19 +245,19 @@ function DepartmentDetails({ state, department, onClose }) {
   )
 }
 
-function UnitKpis({ state, level, unitId }) {
+function UnitKpis({ state, level, unitId, showHeading = true }) {
   const cycle = byId(state.cycles, state.viewCycleId)
   const kpis = cycle ? kpiNodes(state, cycle.id).filter((node) =>
     node.level === level && node.alloc?.unitId === unitId && !node.alloc.leftDate) : []
 
   return (
     <section className="col gap-6">
-      <h3>KPIs</h3>
+      {showHeading && <h3>KPIs</h3>}
       {cycle && <div className="small muted">{cycle.name}</div>}
       {kpis.length ? (
         <div className="scroll-x">
           <table className="table compact">
-            <thead><tr><th scope="col">KPI</th><th scope="col">Goal</th><th scope="col" className="right">Target</th><th scope="col" className="right">Achieved</th></tr></thead>
+            <thead><tr><th scope="col">KPI</th><th scope="col">Goal</th><th scope="col" className="right">{level === 'team' ? 'Team Target' : 'Target'}</th><th scope="col" className="right">Achieved</th></tr></thead>
             <tbody>
               {kpis.map((node) => (
                 <tr key={node.key}>

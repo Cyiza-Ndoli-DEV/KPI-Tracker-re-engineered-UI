@@ -136,12 +136,11 @@ export default function Kpis() {
             </thead>
             <tbody>
               {visible.map((n) => {
-                const Icon = LEVEL_ICON[n.level]
                 const left = n.alloc?.leftDate
                 const closed = isCollapsed(n.alloc ? n.alloc.id : `org-${n.kpi.id}`)
                 const ownerCell = (
                   <div className="row gap-6">
-                    {n.owner.person ? <Avatar name={n.owner.name} size="sm" /> : <span className={`lvl ${n.level}`}><Icon size={13} /></span>}
+                    {n.owner.person && <Avatar name={n.owner.name} size="sm" />}
                     <div style={{ minWidth: 0 }}>
                       <div className="semi small nowrap">{n.owner.name}{left && <Badge tone="red">left {fmtShortDate(left)}</Badge>}</div>
                     </div>

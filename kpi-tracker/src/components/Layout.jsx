@@ -7,6 +7,13 @@ import { fmtDate, todayISO } from '../lib/utils'
 import { byId } from '../lib/calc'
 import { canSubmitKeeperTest } from '../lib/keeperTest'
 
+const myKpisNav = {
+  to: '/my-kpis',
+  label: 'My KPIs',
+  icon: UserCheck,
+  permission: (state) => state.role !== 'admin',
+}
+
 export const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: 'all' },
   { to: '/cycles', label: 'Review Cycles', icon: CalendarRange, roles: ['admin'] },
@@ -14,7 +21,7 @@ export const NAV = [
   { to: '/kpis', label: 'KPIs', icon: Gauge, roles: ['admin', 'dept_head', 'team_lead'] },
   { to: '/wizard', roles: ['admin'], hidden: true },
   { to: '/drafts', roles: ['admin'], hidden: true },
-  { to: '/my-kpis', label: 'My KPIs', icon: UserCheck, roles: 'all' },
+  myKpisNav,
   { to: '/reports', label: 'Reports', icon: BarChart3, roles: 'all' },
   { to: '/org-fit', label: 'Ratings', icon: HeartHandshake, roles: 'all' },
   { to: '/keeper-test', label: 'Keeper Test', icon: ClipboardCheck, permission: canSubmitKeeperTest },
@@ -54,9 +61,11 @@ export default function Layout({ route, children }) {
         </div>
         <div className="hr-brand">Pahappa HR</div>
         <div className="hr-topbar-right">
-          <button className="hr-icon-btn" title="My KPIs" onClick={() => navigate('/my-kpis')}>
-            <CircleUserRound size={28} />
-          </button>
+          {allowed(myKpisNav, state) && (
+            <button className="hr-icon-btn" title={myKpisNav.label} onClick={() => navigate(myKpisNav.to)}>
+              <CircleUserRound size={28} />
+            </button>
+          )}
           <button className="hr-icon-btn" title="Log out (disabled in the prototype)" onClick={() => toast('Log out is disabled in the prototype.', 'warn')}>
             <Power size={26} />
           </button>

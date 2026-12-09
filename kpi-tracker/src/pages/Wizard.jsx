@@ -146,24 +146,21 @@ export default function Wizard({ draftId }) {
         {draft.reusedFrom && <span className="badge violet"><Copy size={12} /> Reused from a previous goal</span>}
       </div>
 
-      {/* ---------- the lane ---------- */}
-      <div className="card card-pad" style={{ padding: '22px 10px 16px' }}>
+      <nav className="card" aria-label="Goal and KPI setup stages">
         <div className="lane">
-          <div className="lane-rail">
+          <div className="lane-rail" aria-hidden="true">
             <div className="lane-fill" style={{ width: `${(step / (STEPS.length - 1)) * 100}%` }} />
           </div>
           {STEPS.map((s, i) => (
-            <button key={s.key} className={`lane-step ${stepState(i)}`} onClick={() => goTo(i)} aria-current={i === step ? 'step' : undefined} title={`Go to step ${i + 1}: ${s.label}`}>
-              <div className="knob">
-                <div className="knob-inner">{stepState(i) === 'done' ? <CheckCircle2 size={20} /> : i + 1}</div>
-              </div>
-              <div className="t">{s.label}</div>
+            <button key={s.key} type="button" className={`lane-step ${stepState(i)}`} onClick={() => goTo(i)} aria-current={i === step ? 'step' : undefined} title={`Go to step ${i + 1}: ${s.label}`}>
+              <span className="lane-number">{i + 1}</span>
+              <span>{s.label}</span>
             </button>
           ))}
         </div>
-      </div>
+      </nav>
 
-      <div className="mt-24">
+      <div className="mt-16">
         {step === 0 && <StepGoal draft={draft} up={up} fieldErr={fieldErr} cycle={cycle} openCycles={openCycles} />}
         {step === 1 && <StepKpis draft={draft} up={up} fieldErr={fieldErr} collapsedKpis={collapsedKpis} setKpiCollapsed={setKpiCollapsed}
           errors={attempted.has(1) || attempted.has('all') ? errsFor(1) : []} />}
