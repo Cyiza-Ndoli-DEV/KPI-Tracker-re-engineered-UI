@@ -943,7 +943,7 @@ function ReviewTree({ state, draft, k, onAdjust }) {
   const Icon = { organization: Target, department: Building2, team: UsersRound, individual: User }
   return (
     <div className="scroll-x">
-      <table className="table compact">
+      <table className="table compact review-tree">
         <thead>
           <tr><th>Level / unit</th><th className="right">Share</th><th className="right">Target</th><th>Period</th><th>Split below</th><th>Allocation check</th><th /></tr>
         </thead>
@@ -951,7 +951,7 @@ function ReviewTree({ state, draft, k, onAdjust }) {
           {rows.map((r, i) => {
             const I = Icon[r.lvl]
             return (
-              <tr key={i}>
+              <tr key={i} data-level={r.lvl}>
                 <td>
                   <div className="row gap-6" style={{ paddingLeft: r.depth * 22 }}>
                     <span className={`lvl ${r.lvl}`}><I size={13} /></span>

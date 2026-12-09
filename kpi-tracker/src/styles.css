@@ -371,6 +371,10 @@ button { font-family: inherit; }
 .lvl.department { background: var(--blue-100); color: var(--blue-700); }
 .lvl.team { background: #d9f3e3; color: #157a3c; }
 .lvl.individual { background: #eef1f7; color: var(--text-2); }
+.review-tree tr[data-level='organization'] { --review-row-bg: #fff5e6; }
+.review-tree tr[data-level='department'] { --review-row-bg: var(--blue-50); }
+.review-tree tr[data-level='team'] { --review-row-bg: #effaf3; }
+.review-tree.table tbody tr[data-level] td { background: var(--review-row-bg, white); }
 @media (max-width: 1000px) { .tree-row { grid-template-columns: minmax(200px, 2fr) 70px 110px minmax(120px, 1fr) 90px; } .tree-row > :nth-child(4) { display: none; } }
 
 /* ---------------- misc ---------------- */
