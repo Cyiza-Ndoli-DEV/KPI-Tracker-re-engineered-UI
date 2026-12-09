@@ -607,9 +607,11 @@ function StepTeams({ state, draft, up, kpi, fieldErr, goTo }) {
   )
 }
 
-export function CreateTeamModal({ deptId, team, onClose }) {
+export function CreateTeamModal({ deptId: initialDepartmentId, team, onClose }) {
   const { state, createTeam, updateTeam } = useStore()
   const { toast } = useFeedback()
+  const [deptId, setDeptId] = useState(initialDepartmentId ?? '')
+  const chooseDepartment = !initialDepartmentId && !team
   const dept = byId(state.departments, deptId)
   const deptStaff = state.staff.filter((s) => s.departmentId === deptId && s.active !== false)
   const [name, setName] = useState(team?.name ?? '')
@@ -617,13 +619,14 @@ export function CreateTeamModal({ deptId, team, onClose }) {
   const [members, setMembers] = useState(() => team ? deptStaff.filter((s) => s.teamId === team.id).map((s) => s.id) : [])
   const [tried, setTried] = useState(false)
   const dup = state.teams.some((t) => t.id !== team?.id && t.departmentId === deptId && t.name.trim().toLowerCase() === name.trim().toLowerCase())
+  const departmentErr = tried && !dept ? 'Select a department.' : undefined
   const nameErr = tried && (!name.trim() ? 'Team name is required.' : dup ? 'Team name already exists in this department, use another name.' : '')
   const selectedIds = [...new Set(leadId ? [...members, leadId] : members)]
   const transfers = deptStaff.filter((s) => selectedIds.includes(s.id) && s.teamId && s.teamId !== team?.id)
   const formerTeams = state.teams.filter((t) => t.id !== team?.id && selectedIds.includes(t.leadId))
   const save = () => {
     setTried(true)
-    if (!name.trim() || dup) return
+    if (!dept || !name.trim() || dup) return
     const changes = { name: name.trim(), departmentId: deptId, leadId: leadId || null, memberIds: members }
     if (team) updateTeam(team.id, changes)
     else createTeam(changes)
@@ -632,23 +635,35 @@ export function CreateTeamModal({ deptId, team, onClose }) {
   }
   return (
     <Modal
-      title={team ? `Edit ${team.name}` : `Create a team in ${dept.name}`}
+      title={team ? `Edit ${team.name}` : chooseDepartment ? 'Create a team' : `Create a team in ${dept?.name}`}
       icon={<UsersRound size={20} />}
       onClose={onClose}
       footer={<><button className="btn secondary" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>{team ? 'Save changes' : 'Create team'}</button></>}
     >
       <div className="col gap-16">
+        {chooseDepartment && (
+          <Field label="Department" required error={departmentErr}>
+            <select className="select" value={deptId} onChange={(e) => {
+              setDeptId(e.target.value)
+              setLeadId('')
+              setMembers([])
+            }} autoFocus>
+              <option value="">Select a department</option>
+              {state.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label="Team name" required error={nameErr || undefined}>
-          <input className={`input ${nameErr ? 'invalid' : ''}`} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          <input className={`input ${nameErr ? 'invalid' : ''}`} value={name} onChange={(e) => setName(e.target.value)} autoFocus={!chooseDepartment} />
         </Field>
         <Field label="Team lead">
-          <select className="select" value={leadId} onChange={(e) => setLeadId(e.target.value)}>
+          <select className="select" value={leadId} onChange={(e) => setLeadId(e.target.value)} disabled={!dept}>
             <option value="">— none —</option>
             {deptStaff.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.title}</option>)}
           </select>
         </Field>
-        <div className="row wrap gap-8 small"><span className="badge gray">No team</span> {deptStaff.filter((s) => !s.teamId).length} people <span className="badge green">In a team</span> {deptStaff.filter((s) => s.teamId).length} people</div>
-        <StaffPicker state={state} candidates={deptStaff.filter((s) => s.id !== leadId)} selectedIds={members.filter((id) => id !== leadId)} teamFilter defaultOpen onToggle={(id) => setMembers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]))} title="Team members" />
+        {dept && <div className="row wrap gap-8 small"><span className="badge gray">No team</span> {deptStaff.filter((s) => !s.teamId).length} people <span className="badge green">In a team</span> {deptStaff.filter((s) => s.teamId).length} people</div>}
+        {dept && <StaffPicker key={deptId} state={state} candidates={deptStaff.filter((s) => s.id !== leadId)} selectedIds={members.filter((id) => id !== leadId)} teamFilter defaultOpen onToggle={(id) => setMembers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]))} title="Team members" />}
         {leadId && <p className="small muted">The team lead is automatically included in the team.</p>}
         {transfers.length > 0 && <p className="small muted">Moving from another team: {transfers.map((s) => s.name).join(', ')}.</p>}
         {formerTeams.length > 0 && <p className="small muted">Teams that will need a new lead: {formerTeams.map((t) => t.name).join(', ')}.</p>}

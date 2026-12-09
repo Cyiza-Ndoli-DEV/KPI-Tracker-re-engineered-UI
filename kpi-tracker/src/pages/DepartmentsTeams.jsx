@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { Building2, Eye, Plus, UsersRound } from 'lucide-react'
-import { Field, Modal, SearchField, Tabs, useFeedback } from '../components/ui'
+import { Field, Link, Modal, SearchField, Tabs, useFeedback } from '../components/ui'
 import { useStore } from '../store'
 import { byId } from '../lib/calc'
+import { kpiNodes } from '../lib/hierarchy'
+import { valueLabel } from '../components/KpiWidgets'
+import { nodeLink } from './Kpis'
 import { CreateTeamModal } from './Wizard'
 
 const tabs = [
@@ -23,9 +26,9 @@ export default function DepartmentsTeams() {
     department: byId(state.departments, team.departmentId),
     lead: byId(state.staff, team.leadId),
     members: state.staff.filter((person) => person.teamId === team.id && person.active !== false),
-  })).filter(({ team, department, lead, members }) => !query ||
+  })).filter(({ team, department, lead, members }) => (!departmentId || team.departmentId === departmentId) && (!query ||
     [team.name, department?.name, lead?.name, ...members.map((person) => person.name)]
-      .some((value) => value?.toLowerCase().includes(query)))
+      .some((value) => value?.toLowerCase().includes(query))))
 
   return (
     <div className="col gap-16">
@@ -39,12 +42,12 @@ export default function DepartmentsTeams() {
           <div className="card-head row wrap">
             <SearchField label="Search by team, department, or member" value={teamSearch} onChange={setTeamSearch} compact />
             <div className="spacer" />
-            <select className="select sm" style={{ width: 'auto' }} aria-label="Department for new team"
+            <select className="select sm" style={{ width: 'auto' }} aria-label="Filter teams by department"
               value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
-              <option value="">Select department</option>
+              <option value="">All departments</option>
               {state.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
             </select>
-            <button className="btn secondary sm" disabled={!departmentId} onClick={() => setEditor({ deptId: departmentId })}><Plus size={15} /> Add team</button>
+            <button className="btn secondary sm" onClick={() => setEditor({})}><Plus size={15} /> Add team</button>
           </div>
           {teams.length ? (
             <div className="scroll-x">
@@ -68,7 +71,7 @@ export default function DepartmentsTeams() {
                 </tbody>
               </table>
             </div>
-          ) : <div className="card-body muted small" role="status">{state.teams.length ? 'No teams match your search.' : 'No teams yet.'}</div>}
+          ) : <div className="card-body muted small" role="status">{state.teams.length ? 'No teams match your filters.' : 'No teams yet.'}</div>}
         </section>
       )}
       {editor && <CreateTeamModal {...editor} onClose={() => setEditor(null)} />}
@@ -108,6 +111,7 @@ function TeamDetails({ teamId, onClose }) {
       <div className="col gap-16">
         {team.description && <p>{team.description}</p>}
         <div><strong>Team lead:</strong> {byId(state.staff, team.leadId)?.name ?? 'Unassigned'}</div>
+        <UnitKpis state={state} level="team" unitId={teamId} />
         {members.length ? (
           <div className="scroll-x">
             <table className="table">
@@ -151,17 +155,34 @@ function TeamDetails({ teamId, onClose }) {
 
 function DepartmentsTable({ state }) {
   const [viewDepartmentId, setViewDepartmentId] = useState(null)
+  const [search, setSearch] = useState('')
+  const [headFilter, setHeadFilter] = useState('all')
   const selectedDepartment = byId(state.departments, viewDepartmentId)
+  const query = search.trim().toLowerCase()
+  const departments = state.departments.filter((department) => {
+    const head = byId(state.staff, department.headId)
+    return (headFilter === 'all' || Boolean(head) === (headFilter === 'assigned')) &&
+      [department.name, head?.name].some((name) => name?.toLowerCase().includes(query))
+  })
 
   return (
     <>
       <div className="card scroll-x">
-        <table className="table">
+        <div className="card-head row wrap">
+          <SearchField label="Search by department or head" value={search} onChange={setSearch} compact />
+          <select className="select sm" style={{ width: 'auto' }} aria-label="Filter departments by head assignment"
+            value={headFilter} onChange={(event) => setHeadFilter(event.target.value)}>
+            <option value="all">All head assignments</option>
+            <option value="assigned">Head assigned</option>
+            <option value="unassigned">No head assigned</option>
+          </select>
+        </div>
+        {departments.length ? <table className="table">
           <thead>
             <tr><th scope="col">Department</th><th scope="col">Department head</th><th scope="col">Teams</th><th scope="col">Actions</th></tr>
           </thead>
           <tbody>
-            {state.departments.map((department) => {
+            {departments.map((department) => {
               const teams = state.teams.filter((team) => team.departmentId === department.id)
               return (
                 <tr key={department.id}>
@@ -176,7 +197,7 @@ function DepartmentsTable({ state }) {
               )
             })}
           </tbody>
-        </table>
+        </table> : <div className="card-body muted small" role="status">{state.departments.length ? 'No departments match your filters.' : 'No departments yet.'}</div>}
       </div>
       {selectedDepartment && <DepartmentDetails state={state} department={selectedDepartment} onClose={() => setViewDepartmentId(null)} />}
     </>
@@ -192,6 +213,7 @@ function DepartmentDetails({ state, department, onClose }) {
       footer={<button className="btn secondary" onClick={onClose}>Close</button>}>
       <div className="col gap-16">
         <div><strong>Department head:</strong> {head?.name ?? 'Unassigned'}</div>
+        <UnitKpis state={state} level="department" unitId={department.id} />
         {teams.length ? (
           <div className="scroll-x">
             <table className="table">
@@ -209,5 +231,35 @@ function DepartmentDetails({ state, department, onClose }) {
         ) : <p className="small muted">This department has no teams.</p>}
       </div>
     </Modal>
+  )
+}
+
+function UnitKpis({ state, level, unitId }) {
+  const cycle = byId(state.cycles, state.viewCycleId)
+  const kpis = cycle ? kpiNodes(state, cycle.id).filter((node) =>
+    node.level === level && node.alloc?.unitId === unitId && !node.alloc.leftDate) : []
+
+  return (
+    <section className="col gap-6">
+      <h3>KPIs</h3>
+      {cycle && <div className="small muted">{cycle.name}</div>}
+      {kpis.length ? (
+        <div className="scroll-x">
+          <table className="table compact">
+            <thead><tr><th scope="col">KPI</th><th scope="col">Goal</th><th scope="col" className="right">Target</th><th scope="col" className="right">Achieved</th></tr></thead>
+            <tbody>
+              {kpis.map((node) => (
+                <tr key={node.key}>
+                  <td><Link to={nodeLink(node)} className="tree-link semi">{node.kpi.name}</Link></td>
+                  <td>{node.goal.name}</td>
+                  <td className="right nowrap">{node.kpi.type === 'completion' ? 'Full' : valueLabel(node.kpi, node.stats.target)}</td>
+                  <td className="right nowrap">{valueLabel(node.kpi, node.stats.current)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="small muted">{cycle ? 'No KPIs assigned in this cycle.' : 'No review cycle selected.'}</p>}
+    </section>
   )
 }
