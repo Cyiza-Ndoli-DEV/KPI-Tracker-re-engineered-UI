@@ -48,6 +48,19 @@ export function allocationUpdates(state, allocId) {
     .sort((a, b) => (a.date === b.date ? a.submittedAt.localeCompare(b.submittedAt) : a.date.localeCompare(b.date)))
 }
 
+export function kpiReassignmentCandidates(state, alloc) {
+  const parent = byId(state.allocations, alloc.parentId)
+  const departmentId = parent?.level === 'team' ? byId(state.teams, parent.unitId)?.departmentId : parent?.unitId
+  const owners = new Set(state.allocations.filter((a) => a.periodId === alloc.periodId && a.level === 'individual' && !a.leftDate).map((a) => a.unitId))
+  return state.staff.filter((person) => person.active !== false && !owners.has(person.id) && (!departmentId || person.departmentId === departmentId))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function canReassignKpi(state, alloc, period, goal, date = todayISO()) {
+  return state.role === 'admin' && alloc?.level === 'individual' && !alloc.leftDate &&
+    period?.status === 'open' && ['running', 'ready'].includes(goal?.status) && date <= alloc.endDate && date <= period.endDate
+}
+
 /** Running total for a Sum allocation up to and including a given update (or all updates). */
 export function cumulativeAt(state, allocId, upToUpdate) {
   const ups = allocationUpdates(state, allocId)
@@ -92,13 +105,14 @@ export function nodeStats(state, kpi, period, alloc, asOf = todayISO()) {
     else current = last ? Number(last.value) : kpi.type === 'completion' ? 0 : start
   } else {
     // People who left keep their achievement in Sum totals, but no longer count in an average.
-    const counted = kpi.type === 'sum' ? children : children.filter((c) => !hasLeft(c, asOf))
-    const stats = (counted.length ? counted : children).map((c) => nodeStats(state, kpi, period, c, asOf))
+    const started = children.filter((c) => !(c.replaces && c.joinedDate > asOf && byId(state.allocations, c.replaces)?.leftReason === 'reassigned'))
+    const counted = kpi.type === 'sum' ? started : started.filter((c) => !hasLeft(c, asOf))
+    const stats = (counted.length ? counted : started).map((c) => nodeStats(state, kpi, period, c, asOf))
     const withData = stats.filter((s) => s.hasData)
     hasData = withData.length > 0
     if (kpi.type === 'sum') current = sum(stats.map((s) => s.current))
     else if (kpi.type === 'average') current = hasData ? sum(withData.map((s) => s.current)) / withData.length : start
-    else current = sum(stats.map((s) => s.current)) / stats.length
+    else current = stats.length ? sum(stats.map((s) => s.current)) / stats.length : 0
   }
   return { current, target, start, progress: progressOf(current, start, target), hasData }
 }

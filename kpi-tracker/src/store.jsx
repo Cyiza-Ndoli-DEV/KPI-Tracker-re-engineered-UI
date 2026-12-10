@@ -1,8 +1,8 @@
 // In-memory app state (persisted to localStorage so a refresh during a demo loses nothing).
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { addSampleKeeperTests, addSampleRatings, createSeed, ROLES } from './data/seed'
-import { uid, nowISO, todayISO, minISO, addDays, round, sum } from './lib/utils'
-import { byId, currentPeriod, childAllocations, allocationUpdates, unitName, kpiPeriods, cumulativeAt } from './lib/calc'
+import { uid, nowISO, todayISO, minISO, maxISO, addDays, round, sum } from './lib/utils'
+import { byId, currentPeriod, childAllocations, allocationUpdates, unitName, kpiPeriods, cumulativeAt, canReassignKpi, kpiReassignmentCandidates } from './lib/calc'
 import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, fitPoints, ratingDate, ratingHistory, ratingSection, ratingSetupError, ratingStatus, removeLegacyKeeperRatings, validRatings } from './lib/orgFit'
 import { commitDraftToEntities, draftFromGoal } from './lib/draft'
 import { keeperItems, keeperReports, retentionKey, validKeeperTest } from './lib/keeperTest'
@@ -363,6 +363,7 @@ export function StoreProvider({ children }) {
       // ---------- results ----------
       addUpdate: ({ allocationId, date, value, completion, comment }) => mutate((n) => {
         const a = byId(n.allocations, allocationId)
+        if (!a || a.leftReason === 'reassigned') return
         const kpi = byId(n.kpis, a.kpiId)
         const prev = allocationUpdates(n, allocationId).slice(-1)[0]
         n.updates.push({ id: uid('u'), allocationId, kpiId: a.kpiId, periodId: a.periodId, date, value: Number(value), completion, comment, submittedAt: nowISO(), submittedBy: currentUserId(n) })
@@ -370,6 +371,7 @@ export function StoreProvider({ children }) {
       }),
       editUpdate: (updateId, patch) => mutate((n) => {
         const u = byId(n.updates, updateId)
+        if (!u || byId(n.allocations, u.allocationId)?.leftReason === 'reassigned') return
         const kpi = byId(n.kpis, u.kpiId)
         const oldComment = u.comment ?? u.reason ?? ''
         const before = fmtU(kpi, u) + ` (as of ${u.date})`
@@ -382,6 +384,7 @@ export function StoreProvider({ children }) {
       }),
       requestEdit: (updateId, reason) => mutate((n) => {
         const u = byId(n.updates, updateId)
+        if (!u || byId(n.allocations, u.allocationId)?.leftReason === 'reassigned') return
         n.editRequests.unshift({ id: uid('er'), updateId, kpiId: u.kpiId, requestedBy: currentUserId(n), reason, requestedAt: nowISO(), status: 'pending' })
         log(n, { action: 'Edit requested', kpiId: u.kpiId, allocationId: u.allocationId, subject: staffName(n, currentUserId(n)), oldValue: '—', newValue: reason })
       }),
@@ -421,6 +424,40 @@ export function StoreProvider({ children }) {
         n.allocations.push({ id, kpiId: kpi.id, periodId: period.id, parentId: parent.id, level: 'individual', unitId: plan.staffId, percent: kpi.type === 'sum' ? plan.newPercent : null, target: 0, startDate: plan.joinedDate, endDate: parent.endDate, joinedDate: plan.joinedDate, createdAt: nowISO() })
         retarget(n, kpi, period, parent.id, parent.target)
         log(n, { action: `Member added (${plan.method})`, goalId: kpi.goalId, kpiId: kpi.id, allocationId: id, subject: `${staffName(n, plan.staffId)} → ${unitName(n, parent)}`, oldValue: plan.summary?.before || '—', newValue: plan.summary?.after || '—', note: `Target starts ${plan.joinedDate}. Existing achievements unchanged.` })
+      }),
+
+      reassignIndividualKpi: (allocId, staffId, replacementId) => mutate((n) => {
+        const alloc = byId(n.allocations, allocId)
+        if (!alloc) return
+        const kpi = byId(n.kpis, alloc.kpiId)
+        const period = byId(n.periods, alloc.periodId)
+        const goal = kpi && byId(n.goals, kpi.goalId)
+        const date = todayISO()
+        if (!canReassignKpi(n, alloc, period, goal, date) || byId(n.allocations, replacementId)) return
+        if (!kpiReassignmentCandidates(n, alloc).some((person) => person.id === staffId)) return
+
+        const starts = maxISO(date, alloc.joinedDate, alloc.startDate, period.startDate, goal.startDate)
+        const replacement = {
+          id: replacementId, kpiId: kpi.id, periodId: period.id, parentId: alloc.parentId,
+          level: 'individual', unitId: staffId, percent: alloc.percent, target: alloc.target,
+          startDate: starts, joinedDate: starts, endDate: alloc.endDate,
+          replaces: alloc.id, createdAt: nowISO(),
+        }
+        alloc.targetBeforeLeave = alloc.target
+        if (kpi.type === 'sum') {
+          const achieved = sum(allocationUpdates(n, alloc.id).map((update) => update.value))
+          replacement.target = Math.max(0, alloc.target - achieved)
+          replacement.percent = alloc.target > 0 ? (alloc.percent || 0) * replacement.target / alloc.target : alloc.percent
+          alloc.target -= replacement.target
+          alloc.percent = (alloc.percent || 0) - (replacement.percent || 0)
+        }
+        Object.assign(alloc, { leftDate: date, leftReason: 'reassigned', endDate: maxISO(alloc.startDate, date) })
+        n.allocations.push(replacement)
+        log(n, {
+          action: 'KPI reassigned', goalId: goal.id, kpiId: kpi.id, allocationId: replacement.id,
+          previousAllocationId: alloc.id, subject: kpi.name,
+          oldValue: staffName(n, alloc.unitId), newValue: staffName(n, staffId),
+        })
       }),
 
       // ---------- people leaving, moving or taken off a KPI ----------

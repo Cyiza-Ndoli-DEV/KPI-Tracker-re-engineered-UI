@@ -142,7 +142,7 @@ export default function Kpis() {
                   <div className="row gap-6">
                     {n.owner.person && <Avatar name={n.owner.name} size="sm" />}
                     <div style={{ minWidth: 0 }}>
-                      <div className="semi small nowrap">{n.owner.name}{left && <Badge tone="red">left {fmtShortDate(left)}</Badge>}</div>
+                      <div className="semi small nowrap">{n.owner.name}{left && <Badge tone="red">{n.alloc.leftReason === 'reassigned' ? 'Reassigned' : 'Left'} {fmtShortDate(left)}</Badge>}</div>
                     </div>
                   </div>
                 )

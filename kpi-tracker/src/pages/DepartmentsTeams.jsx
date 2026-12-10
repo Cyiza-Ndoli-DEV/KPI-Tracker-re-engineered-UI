@@ -18,6 +18,13 @@ const teamDetailsTabs = [
   { key: 'kpis', label: 'KPIs' },
 ]
 
+const departmentDetailsTabs = [
+  { key: 'details', label: 'Details' },
+  { key: 'members', label: 'Members' },
+  { key: 'teams', label: 'Teams' },
+  { key: 'kpis', label: 'KPIs' },
+]
+
 export default function DepartmentsTeams() {
   const { state } = useStore()
   const [tab, setTab] = useState('departments')
@@ -112,7 +119,7 @@ function TeamDetails({ teamId, onClose }) {
   }
 
   return (
-    <Modal title={team.name} sub={department?.name} icon={<UsersRound size={20} />} onClose={onClose}
+    <Modal title={team.name} sub={department?.name} icon={<UsersRound size={20} />} size="xl" onClose={onClose}
       footer={<button className="btn secondary" onClick={onClose}>Close</button>}>
       <div className="col gap-16">
         {team.description && <p>{team.description}</p>}
@@ -124,11 +131,12 @@ function TeamDetails({ teamId, onClose }) {
             {members.length ? (
               <div className="scroll-x">
                 <table className="table">
-                  <thead><tr><th scope="col">Member</th><th scope="col">Actions</th></tr></thead>
+                  <thead><tr><th scope="col">Member</th><th scope="col">Email</th><th scope="col">Actions</th></tr></thead>
                   <tbody>
                     {members.map((member) => (
                       <tr key={member.id}>
                         <td><div className="semi">{member.name}</div><div className="small muted">{member.title}</div></td>
+                        <td className="small">{member.email || member.workEmail || <span className="muted">No email on file</span>}</td>
                         <td><div className="row wrap gap-6">
                           <button className="btn secondary sm" disabled={!otherTeams} aria-label={`Move ${member.name}`} onClick={() => select(member.id, 'move')}>Move</button>
                           <button className="btn ghost sm" aria-label={`Remove ${member.name} from team`} onClick={() => select(member.id, 'remove')}>Remove</button>
@@ -216,16 +224,41 @@ function DepartmentsTable({ state }) {
 }
 
 function DepartmentDetails({ state, department, onClose }) {
+  const [tab, setTab] = useState('details')
   const teams = state.teams.filter((team) => team.departmentId === department.id)
+  const members = state.staff.filter((person) => person.departmentId === department.id && person.active !== false)
   const head = byId(state.staff, department.headId)
 
   return (
-    <Modal title={department.name} sub="Department details" icon={<Building2 size={20} />} onClose={onClose}
+    <Modal title={department.name} sub="Department details" icon={<Building2 size={20} />} size="xl" onClose={onClose}
       footer={<button className="btn secondary" onClick={onClose}>Close</button>}>
       <div className="col gap-16">
-        <div><strong>Department head:</strong> {head?.name ?? 'Unassigned'}</div>
-        <UnitKpis state={state} level="department" unitId={department.id} />
-        {teams.length ? (
+        <Tabs tabs={departmentDetailsTabs} value={tab} onChange={setTab} />
+        {tab === 'details' && (
+          <div className="col gap-6">
+            <div><strong>Department head:</strong> {head?.name ?? 'Unassigned'}</div>
+            {department.description && <p>{department.description}</p>}
+            <div className="small muted">{members.length} active members · {teams.length} teams</div>
+          </div>
+        )}
+        {tab === 'kpis' && <UnitKpis state={state} level="department" unitId={department.id} showHeading={false} />}
+        {tab === 'members' && (members.length ? (
+          <div className="scroll-x">
+            <table className="table">
+              <thead><tr><th scope="col">Member</th><th scope="col">Email</th><th scope="col">Team</th></tr></thead>
+              <tbody>
+                {members.map((member) => (
+                  <tr key={member.id}>
+                    <td><div className="semi">{member.name}</div><div className="small muted">{member.title}</div></td>
+                    <td className="small">{member.email || member.workEmail || <span className="muted">No email on file</span>}</td>
+                    <td>{byId(teams, member.teamId)?.name ?? 'Unassigned'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="small muted">This department has no active members.</p>)}
+        {tab === 'teams' && (teams.length ? (
           <div className="scroll-x">
             <table className="table">
               <thead><tr><th scope="col">Team</th><th scope="col">Team lead</th></tr></thead>
@@ -239,7 +272,7 @@ function DepartmentDetails({ state, department, onClose }) {
               </tbody>
             </table>
           </div>
-        ) : <p className="small muted">This department has no teams.</p>}
+        ) : <p className="small muted">This department has no teams.</p>)}
       </div>
     </Modal>
   )

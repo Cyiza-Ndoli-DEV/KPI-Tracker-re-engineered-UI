@@ -1,13 +1,13 @@
-import { useState } from 'react'
-import { ChevronRight, ArrowDown, ArrowUpRight, PencilLine, UserPlus, UserMinus, SlidersHorizontal, LineChart as LineIcon, ListChecks, ScrollText, GitBranch, Gauge } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronRight, ArrowDown, ArrowUpRight, PencilLine, UserPlus, SlidersHorizontal, LineChart as LineIcon, ListChecks, ScrollText, GitBranch, Gauge } from 'lucide-react'
 import { useStore, useCurrentUser } from '../store'
-import { BackLink, Ring, Badge, Link, Empty, Tabs, Avatar, Progress, toneFor, navigate, ScoreDot } from '../components/ui'
+import { BackLink, Ring, Badge, Link, Empty, Tabs, Avatar, Progress, toneFor, navigate, ScoreDot, Modal, Field } from '../components/ui'
 import { AddMemberModal, UpdateModal, LineChart, valueLabel } from '../components/KpiWidgets'
-import { LeaverModal, EditSharesModal } from '../components/ChangeModals'
+import { EditSharesModal } from '../components/ChangeModals'
 import { UpdateTable, AuditTable, RequestEditModal } from './KpiDetail'
-import { byId, updateBlock, progressSeries, KPI_TYPES, nodeStats, childAllocations } from '../lib/calc'
+import { byId, updateBlock, progressSeries, KPI_TYPES, nodeStats, childAllocations, canReassignKpi, kpiReassignmentCandidates } from '../lib/calc'
 import { nodeFor, ancestors, leavesOf, LEVEL_NAME } from '../lib/hierarchy'
-import { fmtRange, fmtPct, fmtDate, todayISO, minISO, maxISO } from '../lib/utils'
+import { fmtRange, fmtPct, fmtDate, todayISO, minISO, maxISO, uid } from '../lib/utils'
 import { LEVEL_ICON, RoleBadge, nodeLink } from './Kpis'
 import LevelTabs, { NodeTable } from '../components/LevelTabs'
 
@@ -38,11 +38,16 @@ export default function KpiNodeDetail({ kpiId, allocId }) {
   const parentT = n.parentStats?.target
   const contribution = isSum && n.parentStats?.current ? (stats.current / n.parentStats.current) * 100 : null
   const leafIds = new Set(leavesOf(state, period.id, alloc).map((l) => l.id))
+  let previous = byId(state.allocations, alloc.replaces)
+  while (previous?.leftReason === 'reassigned' && !leafIds.has(previous.id)) {
+    leafIds.add(previous.id)
+    previous = byId(state.allocations, previous.replaces)
+  }
   const updates = state.updates.filter((u) => leafIds.has(u.allocationId)).sort((a, b) => b.date.localeCompare(a.date))
   const subtree = new Set([alloc.id, ...state.allocations.filter((a) => a.periodId === period.id && ancestors(state, a).some((x) => x.id === alloc.id)).map((a) => a.id)])
-  const audit = state.audit.filter((a) => a.kpiId === kpi.id && (subtree.has(a.allocationId) || (a.subject || '').includes(owner.name)))
+  const audit = state.audit.filter((a) => a.kpiId === kpi.id && (subtree.has(a.allocationId) || leafIds.has(a.allocationId) || subtree.has(a.previousAllocationId) || (a.subject || '').includes(owner.name)))
   const Icon = LEVEL_ICON[n.level]
-  const targetShown = alloc.leftDate && alloc.targetBeforeLeave ? alloc.targetBeforeLeave : stats.target
+  const targetShown = alloc.leftDate ? alloc.targetBeforeLeave ?? stats.target : stats.target
 
   const ChainRow = ({ level, name, sub, share, s, to, current, depth }) => {
     const I = LEVEL_ICON[level] || Gauge
@@ -79,7 +84,7 @@ export default function KpiNodeDetail({ kpiId, allocId }) {
                 <span className={`lvl-badge ${n.level}`}>{LEVEL_NAME[n.level]} KPI</span>
                 <Badge tone="blue">{KPI_TYPES[kpi.type].label}</Badge>
                 {!alloc.leftDate && notStarted && <Badge tone="gray">Not started · opens {fmtDate(maxISO(alloc.joinedDate, period.startDate, goal.startDate))}</Badge>}
-                {alloc.leftDate && <Badge tone="red">{alloc.leftReason === 'left' ? 'Left' : alloc.leftReason === 'moved' ? 'Moved' : 'Removed'} {fmtDate(alloc.leftDate)}</Badge>}
+                {alloc.leftDate && <Badge tone="red">{alloc.leftReason === 'reassigned' ? 'Reassigned' : alloc.leftReason === 'left' ? 'Left' : alloc.leftReason === 'moved' ? 'Moved' : 'Removed'} {fmtDate(alloc.leftDate)}</Badge>}
               </div>
               <div className="row gap-10">
                 {owner.person ? <Avatar name={owner.name} /> : <span className={`lvl ${n.level}`} style={{ width: 36, height: 36 }}><Icon size={18} /></span>}
@@ -100,9 +105,9 @@ export default function KpiNodeDetail({ kpiId, allocId }) {
             <div className="col" style={{ minWidth: 210 }}>
               {mayUpdate && <button className="btn primary" disabled={!canUpdate} onClick={() => setModal({ t: 'update' })}><PencilLine size={16} /> Update result</button>}
               {block && <div className="tiny update-block">{block}</div>}
+              {canReassignKpi(state, alloc, period, goal) && <button className="btn secondary" onClick={() => setModal({ t: 'reassign' })}><UserPlus size={16} /> Reassign KPI</button>}
               {live && canManage && n.level !== 'individual' && <button className="btn primary" onClick={() => setModal({ t: 'add' })}><UserPlus size={16} /> Add member</button>}
               {editable && canManage && n.level !== 'individual' && (isSum || n.level === 'department') && <button className="btn secondary" onClick={() => setModal({ t: 'shares' })}><SlidersHorizontal size={15} /> {isSum ? 'Edit shares below' : 'Add teams'}</button>}
-              {live && canManage && n.level === 'individual' && <button className="btn secondary" style={{ color: 'var(--red)' }} onClick={() => setModal({ t: 'remove' })}><UserMinus size={15} /> Remove / leaver</button>}
               <Link to={n.parentAlloc ? `/kpis/${kpi.id}/${n.parentAlloc.id}` : `/kpis/${kpi.id}`} className="btn ghost"><ArrowUpRight size={15} /> Open parent KPI</Link>
             </div>
           </div>
@@ -165,8 +170,49 @@ export default function KpiNodeDetail({ kpiId, allocId }) {
       {modal?.t === 'update' && <UpdateModal alloc={modal.a || alloc} update={modal.u} onClose={() => setModal(null)} />}
       {modal?.t === 'add' && <AddMemberModal parent={alloc} onClose={() => setModal(null)} />}
       {modal?.t === 'shares' && <EditSharesModal kpi={kpi} parent={alloc} onClose={() => setModal(null)} />}
-      {modal?.t === 'remove' && <LeaverModal staffId={alloc.unitId} allocId={alloc.id} onClose={() => setModal(null)} />}
       {modal?.t === 'request' && <RequestEditModal update={modal.u} onClose={() => setModal(null)} />}
+      {modal?.t === 'reassign' && <ReassignKpiModal alloc={alloc} kpi={kpi} onClose={() => setModal(null)} />}
     </div>
+  )
+}
+
+function ReassignKpiModal({ alloc, kpi, onClose }) {
+  const { state, reassignIndividualKpi } = useStore()
+  const [staffId, setStaffId] = useState('')
+  const [submittedId, setSubmittedId] = useState(null)
+  const candidates = kpiReassignmentCandidates(state, alloc)
+  const selected = candidates.find((person) => person.id === staffId)
+  const reassigned = submittedId && byId(state.allocations, submittedId)
+
+  useEffect(() => {
+    if (reassigned) navigate(`/kpis/${kpi.id}/${reassigned.id}`)
+  }, [kpi.id, reassigned])
+
+  const save = () => {
+    if (!selected) return
+    const replacementId = uid('a')
+    reassignIndividualKpi(alloc.id, staffId, replacementId)
+    setSubmittedId(replacementId)
+  }
+
+  return (
+    <Modal title="Reassign KPI" sub={kpi.name} onClose={onClose} footer={
+      <>
+        <button className="btn secondary" onClick={onClose}>Cancel</button>
+        <button className="btn primary" disabled={!selected || Boolean(reassigned)} onClick={save}>Reassign KPI</button>
+      </>
+    }>
+      <div className="col gap-12">
+        <p>The new owner takes over this KPI. Previous results and audit entries stay linked to the former owner.</p>
+        {kpi.type === 'sum' && <p className="small muted">The new owner takes over the remaining target.</p>}
+        {submittedId && !reassigned && <p role="alert">The KPI could not be reassigned. Check that the assignment is still open and the new owner is eligible.</p>}
+        <Field label="New owner" required>
+          <select className="select" value={staffId} onChange={(event) => setStaffId(event.target.value)} disabled={!candidates.length}>
+            <option value="">{candidates.length ? 'Select a staff member' : 'No eligible staff available'}</option>
+            {candidates.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+          </select>
+        </Field>
+      </div>
+    </Modal>
   )
 }

@@ -226,6 +226,7 @@ export function UpdateTable({ state, kpi, updates, user, isAdmin, live, onEdit, 
             const person = alloc && byId(state.staff, alloc.unitId)
             const li = lockInfo(state, u)
             const mine = alloc?.unitId === user.id || u.submittedBy === user.id
+            const canChange = live && alloc?.leftReason !== 'reassigned' && (mine || isAdmin)
             const pendingReq = state.editRequests.find((r) => r.updateId === u.id && r.status === 'pending')
             return (
               <tr key={u.id}>
@@ -248,8 +249,8 @@ export function UpdateTable({ state, kpi, updates, user, isAdmin, live, onEdit, 
                   )}
                 </td>
                 <td className="right nowrap">
-                  {live && !li.locked && (mine || isAdmin) && <button className="btn secondary xs" onClick={() => onEdit(u)}><PencilLine size={12} /> Edit</button>}
-                  {live && li.locked && (mine || isAdmin) && (pendingReq ? <Badge tone="amber">Edit requested</Badge> : <button className="btn soft xs" onClick={() => onRequest(u)}><Send size={12} /> Request edit</button>)}
+                  {canChange && !li.locked && <button className="btn secondary xs" onClick={() => onEdit(u)}><PencilLine size={12} /> Edit</button>}
+                  {canChange && li.locked && (pendingReq ? <Badge tone="amber">Edit requested</Badge> : <button className="btn soft xs" onClick={() => onRequest(u)}><Send size={12} /> Request edit</button>)}
                 </td>
               </tr>
             )
