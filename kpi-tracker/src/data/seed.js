@@ -1,6 +1,6 @@
 // Mock data for the prototype. Departments, teams and staff mimic what is synced from Pahappa HR.
 
-import { assignedRatingSections, defaultRatingSetup, fitPoints, ratingHistory, ratingSection } from '../lib/orgFit'
+import { assignedRatingSections, defaultRatingSetup, fitPoints, ratingCategoryType, ratingHistory, ratingSection } from '../lib/orgFit'
 import { keeperCriteria, keeperQuestion, keeperReports, retentionKey } from '../lib/keeperTest'
 
 const at = (date, time = '10:00') => new Date(`${date}T${time}:00`).toISOString()
@@ -83,7 +83,7 @@ const sampleRatings = {
   },
 }
 
-export function addSampleRatings(state) {
+function addOriginalSampleRatings(state) {
   const cycleId = 'c-2026'
   if (state.sampleRatingsAdded || !state.cycles.some((cycle) => cycle.id === cycleId)) return state
   state.sampleRatingsAdded = true
@@ -107,13 +107,56 @@ export function addSampleRatings(state) {
     if (!usesDefaultCategories || !Object.keys(submissions).length) continue
     const cycleSubmissions = (state.orgFitSubmissions ??= {})[cycleId] ??= {}
     cycleSubmissions[staffId] = submissions
-    const points = fitPoints(setup, submissions, staffId)
+    const points = fitPoints(setup, submissions, employee)
     if (points !== null) {
       const scores = (state.orgFit ??= {})[cycleId] ??= {}
       scores[staffId] = Number((points / 40 * 100).toFixed(2))
     }
   }
   if (history.length) (state.orgFitRatingHistory ??= {})[cycleId] = history
+  return state
+}
+
+export function addSampleRatings(state) {
+  addOriginalSampleRatings(state)
+  const cycleId = 'c-2026'
+  if (state.sampleRatingCategoriesAdded || !state.cycles.some(({ id }) => id === cycleId)) return state
+
+  const setup = state.orgFitSetup?.[cycleId] ?? defaultRatingSetup
+  const history = [...ratingHistory(state, cycleId)]
+  const categories = { ...setup.categories }
+  for (const [type, category] of Object.entries(defaultRatingSetup.categories)) {
+    if (!Object.entries(categories).some(([key, value]) => ratingCategoryType(key, value) === type)) {
+      const key = Object.hasOwn(categories, type) ? `demo-${type}` : type
+      categories[key] = { ...category, type }
+    }
+  }
+  const next = { ...setup, categories }
+  const setups = state.orgFitSetup ??= {}
+  setups[cycleId] = next
+  const submissions = (state.orgFitSubmissions ??= {})[cycleId] ??= {}
+  const examples = [
+    ['team', 's-brian', 's-brian', [4, 5, 4, 4, 5]],
+    ['beliefs', 's-grace', 's-daniel', [4, 4, 5, 4, 4]],
+    ['supervisor', 's-brian', 's-grace', [4, 5, 4]],
+    ['supervisor', 's-sarah', 's-brian', [5, 4, 4]],
+    ['supervisor', 's-sarah', 's-grace', [4, 4, 5]],
+  ]
+  for (const [type, reviewerId, staffId, ratings] of examples) {
+    const reviewer = state.staff.find(({ id }) => id === reviewerId)
+    const employee = state.staff.find(({ id }) => id === staffId)
+    const section = assignedRatingSections(next, state, reviewer, employee)
+      .find((key) => ratingCategoryType(key, categories[key]) === type && categories[key].dimensions.length === ratings.length)
+    if (!section || submissions[staffId]?.[section]?.[reviewerId] ||
+        history.some((entry) => entry.staffId === staffId && entry.reviewerId === reviewerId && entry.section === section)) continue
+
+    const rows = (submissions[staffId] ??= {})[section] ??= {}
+    rows[reviewerId] = ratings
+    history.push({ month: '2026-10', staffId, section, reviewerId, category: categories[section], ratings })
+  }
+  const histories = state.orgFitRatingHistory ??= {}
+  histories[cycleId] = history
+  state.sampleRatingCategoriesAdded = true
   return state
 }
 

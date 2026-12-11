@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { addSampleKeeperTests, addSampleRatings, createSeed, ROLES } from './data/seed'
 import { uid, nowISO, todayISO, minISO, maxISO, addDays, round, sum } from './lib/utils'
 import { byId, currentPeriod, childAllocations, allocationUpdates, unitName, kpiPeriods, cumulativeAt, canReassignKpi, kpiReassignmentCandidates } from './lib/calc'
-import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, fitPoints, ratingDate, ratingHistory, ratingSection, ratingSetupError, ratingStatus, removeLegacyKeeperRatings, validRatings } from './lib/orgFit'
+import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, fitPoints, ratingDate, ratingHistory, ratingSection, ratingSetupError, ratingStatus, ratingWeightError, removeLegacyKeeperRatings, validRatings } from './lib/orgFit'
 import { commitDraftToEntities, draftFromGoal } from './lib/draft'
 import { keeperItems, keeperReports, retentionKey, validKeeperTest } from './lib/keeperTest'
 
@@ -147,6 +147,7 @@ export function StoreProvider({ children }) {
         }
       }),
       updateSettings: (patch) => mutate((n) => {
+        if (patch.scoring && patch.scoring.orgFitWeight < (n.settings.scoring?.orgFitWeight ?? 30) && ratingWeightError(n, patch.scoring.orgFitWeight)) return
         const before = { ...n.settings }
         Object.assign(n.settings, patch)
         const show = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === 'object' ? `${x.label} ${x.min}%+` : x)).join(', ') : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k} ${x}`).join(', ') : String(v))
@@ -155,7 +156,7 @@ export function StoreProvider({ children }) {
       }),
       updateRatingSetup: (cycleId, setup) => mutate((n) => {
         const cycle = byId(n.cycles, cycleId)
-        if (n.role !== 'admin' || !cycle || ratingSetupError(setup)) return
+        if (n.role !== 'admin' || !cycle || ratingSetupError(setup, n.settings.scoring?.orgFitWeight)) return
         const previous = n.orgFitSetup?.[cycleId] ?? defaultRatingSetup
         const next = {
           enabled: setup.enabled === true,
@@ -182,7 +183,7 @@ export function StoreProvider({ children }) {
               archivedSections[section] = submissions[section]
               delete submissions[section]
             }
-            const points = fitPoints(next, submissions, staffId)
+            const points = fitPoints(next, submissions, byId(n.staff, staffId))
             n.orgFit ??= {}
             const scores = n.orgFit[cycleId] ??= {}
             if (points === null) delete scores[staffId]
@@ -232,7 +233,7 @@ export function StoreProvider({ children }) {
         const reviewers = submissions[section] ??= {}
 
         reviewers[reviewerId] = row.slice()
-        const points = fitPoints(setup, submissions, staffId)
+        const points = fitPoints(setup, submissions, employee)
         if (points !== null) {
           n.orgFit ??= {}
           const scores = n.orgFit[cycleId] ??= {}

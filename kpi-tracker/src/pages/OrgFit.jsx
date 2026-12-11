@@ -2,7 +2,7 @@ import { currentUserId, useStore } from '../store'
 import { useEffect, useState } from 'react'
 import { CalendarClock, PencilLine, Star, Trash2, Users } from 'lucide-react'
 import { Avatar, Badge, Field, Modal, ScoreDot, Tabs, useFeedback } from '../components/ui'
-import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, ratingCategoryType, ratingHistory, ratingSection, ratingSetupError, ratingStatus, starPoints, validRatings } from '../lib/orgFit'
+import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, ratingCategoryType, ratingDirections, ratingHistory, ratingSection, ratingSetupError, ratingStatus, starPoints, validRatings } from '../lib/orgFit'
 import { band, byId, personScore } from '../lib/calc'
 import { fmtDate, fmtPct, uid } from '../lib/utils'
 import KeeperTestResponses from './KeeperTestResponses'
@@ -64,6 +64,8 @@ function RatingCategories({ cycle, setup }) {
   }
 
   function save(next, message) {
+    const error = ratingSetupError(next, state.settings.scoring?.orgFitWeight)
+    if (error) return toast(error, 'error')
     updateRatingSetup(cycle.id, next)
     toast(message)
     setEditor(null)
@@ -79,15 +81,15 @@ function RatingCategories({ cycle, setup }) {
         <h3>Rating categories</h3>
         <div className="spacer" />
         <button type="button" className="btn primary sm" onClick={() => setEditor({
-          id: uid('rc'), category: { name: '', type: 'team', points: 5, dimensions: [['', '']] },
+          id: uid('rc'), category: { name: '', type: '', points: 5, dimensions: [['', '']] },
         })}>Add category</button>
       </div>
       {entries.length ? <div className="scroll-x"><table className="table">
-        <thead><tr><th>Category</th><th>Reviewer type</th><th>Criteria</th><th>Points</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Category</th><th>Who rates whom</th><th>Criteria</th><th>Points</th><th>Actions</th></tr></thead>
         <tbody>{entries.map(([id, category]) => (
           <tr key={id}>
             <td className="semi">{category.name}</td>
-            <td>{defaultRatingSetup.categories[ratingCategoryType(id, category)].name}</td>
+            <td>{ratingDirections[ratingCategoryType(id, category)]}</td>
             <td>{category.dimensions.length}</td>
             <td>{category.points}</td>
             <td><div className="row gap-6">
@@ -114,9 +116,12 @@ function RatingCategories({ cycle, setup }) {
 }
 
 function CategoryEditor({ setup, editor, hasRatings, onSave, onClose }) {
+  const { state } = useStore()
   const [category, setCategory] = useState(editor.category)
+  const type = ratingCategoryType(editor.id, category)
+  const editing = Boolean(setup.categories[editor.id])
   const next = { ...setup, categories: { ...setup.categories, [editor.id]: category } }
-  const error = ratingSetupError(next)
+  const error = ratingSetupError(next, state.settings.scoring?.orgFitWeight)
   const replacing = hasRatings(next)
   return (
     <Modal title={setup.categories[editor.id] ? 'Edit category' : 'Add category'} size="lg" onClose={onClose} footer={
@@ -126,15 +131,23 @@ function CategoryEditor({ setup, editor, hasRatings, onSave, onClose }) {
       </>
     }>
       <div className="col gap-12">
-        <label className="col gap-6 small">Category name
-          <input className="input" value={category.name} onChange={(event) => setCategory({ ...category, name: event.target.value })} />
+        <label className="col gap-6 small">Rating category
+          <select className="input" value={category.name} onChange={(event) => {
+            const template = Object.values(defaultRatingSetup.categories).find(({ name }) => name === event.target.value)
+            setCategory(template ? { ...category, ...(editing ? { name: template.name } : template) } : { ...category, name: '' })
+          }}>
+            <option value="">Select category</option>
+            {editing && !Object.values(defaultRatingSetup.categories).some(({ name }) => name === editor.category.name) && <option>{editor.category.name}</option>}
+            {Object.values(defaultRatingSetup.categories).map(({ name }) => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+        <label className="col gap-6 small">Who rates whom
+          <select className="input" value={type} onChange={(event) => setCategory({ ...category, type: event.target.value })}>
+            <option value="">Select who rates whom</option>
+            {Object.entries(ratingDirections).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
         </label>
         <div className="rating-settings-grid">
-          <label className="col gap-6 small">Reviewer type
-            <select className="input" value={ratingCategoryType(editor.id, category)} onChange={(event) => setCategory({ ...category, type: event.target.value })}>
-              {Object.entries(defaultRatingSetup.categories).map(([key, value]) => <option key={key} value={key}>{value.name}</option>)}
-            </select>
-          </label>
           <label className="col gap-6 small">Category points
             <input className="input" type="number" min="1" step="1" value={category.points || ''} onChange={(event) => setCategory({ ...category, points: Number(event.target.value) })} />
           </label>
@@ -167,10 +180,10 @@ function CategoryEditor({ setup, editor, hasRatings, onSave, onClose }) {
 }
 
 function RatingSetup({ cycle, saved, status }) {
-  const { updateRatingSetup } = useStore()
+  const { state, updateRatingSetup } = useStore()
   const { toast } = useFeedback()
   const [draft, setDraft] = useState(saved)
-  const error = ratingSetupError(draft)
+  const error = ratingSetupError(draft, state.settings.scoring?.orgFitWeight)
   const changed = JSON.stringify(draft) !== JSON.stringify(saved)
 
   return (
@@ -225,6 +238,10 @@ function RatingSetup({ cycle, saved, status }) {
 const monthFormat = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const monthLabel = (month) => month ? monthFormat.format(new Date(month + '-01T00:00:00Z')) : 'Undated ratings'
 
+const resultCategory = ({ section, category }) =>
+  Object.keys(defaultRatingSetup.categories).find((key) => defaultRatingSetup.categories[key].name === category.name) ??
+  ratingCategoryType(section.split(':')[0], category)
+
 function OrgFitPanel({ cycle }) {
   const { state } = useStore()
   const [q, setQ] = useState('')
@@ -233,15 +250,21 @@ function OrgFitPanel({ cycle }) {
   const [team, setTeam] = useState('all')
   const [submission, setSubmission] = useState('all')
   const [selected, setSelected] = useState(null)
+  const [categoryTab, setCategoryTab] = useState('all')
   const history = ratingHistory(state, cycle.id).filter(({ section, category }) =>
     section !== 'keeperSelf' && ratingCategoryType(section.split(':')[0], category) !== 'keeperLead')
   const months = [...new Set(history.map((entry) => entry.month))].sort().reverse()
-  const ratings = month === 'all' ? history : history.filter((entry) => entry.month === month)
-  const ratedPeople = new Set(ratings.map((entry) => entry.staffId))
+  const monthlyRatings = month === 'all' ? history : history.filter((entry) => entry.month === month)
+  const ratings = categoryTab === 'all' ? monthlyRatings : monthlyRatings.filter((entry) => resultCategory(entry) === categoryTab)
+  const ratingsByPerson = new Map()
+  for (const entry of ratings) {
+    if (!ratingsByPerson.has(entry.staffId)) ratingsByPerson.set(entry.staffId, [])
+    ratingsByPerson.get(entry.staffId).push(entry)
+  }
   const teams = state.teams.filter((t) => department === 'all' || t.departmentId === department)
   const search = q.trim().toLowerCase()
   const people = state.staff.filter((s) => {
-    const rated = ratedPeople.has(s.id)
+    const rated = ratingsByPerson.has(s.id)
     if (!rated && (month !== 'all' || s.active === false || !s.departmentId)) return false
     if (department !== 'all' && s.departmentId !== department) return false
     if (team !== 'all' && s.teamId !== team) return false
@@ -252,6 +275,12 @@ function OrgFitPanel({ cycle }) {
     <div className="card">
       <div className="card-head">
         <Users size={18} color="var(--blue-600)" /><h3>Organizational Fit scores · {cycle.name}</h3>
+      </div>
+      <div className="card-body">
+        <Tabs value={categoryTab} onChange={setCategoryTab} tabs={[
+          { key: 'all', label: 'All results' },
+          ...Object.entries(defaultRatingSetup.categories).map(([key, category]) => ({ key, label: category.name })),
+        ]} />
       </div>
       <div className="card-pad row wrap gap-12">
         <label className="filter-field">Rating month<select className="select" value={month} onChange={(e) => setMonth(e.target.value)}>
@@ -275,16 +304,22 @@ function OrgFitPanel({ cycle }) {
       </div>
       <div className="scroll-x">
         <table className="table">
-          <thead><tr><th>Person</th><th>Department / team</th><th className="center">Org Fit score</th><th>Band</th><th>Details</th></tr></thead>
+          <thead><tr><th>Person</th><th>Department / team</th><th className="center">{categoryTab === 'all' ? 'Org Fit score' : 'Average rating'}</th><th>{categoryTab === 'all' ? 'Band' : 'Submissions'}</th><th>Details</th></tr></thead>
           <tbody>
             {people.map((p) => {
               const sc = personScore(state, p.id, cycle.id)
+              const submissions = ratingsByPerson.get(p.id) ?? []
+              const stars = submissions.flatMap((entry) => entry.ratings)
               return (
                 <tr key={p.id}>
                   <td><div className="row gap-6"><Avatar name={p.name} size="sm" /><div><div className="semi small">{p.name}</div><div className="tiny muted">{p.title}{sc.isLead ? ' · team lead' : ''}</div></div></div></td>
                   <td className="small">{byId(state.departments, p.departmentId)?.name}{p.teamId ? ` · ${byId(state.teams, p.teamId)?.name}` : ''}</td>
-                  <td className="center">{sc.orgFit === null ? <span className="tiny muted">not rated yet</span> : <ScoreDot value={sc.orgFit} muted />}</td>
-                  <td>{sc.final === null ? <span className="tiny muted">—</span> : <Badge tone={band(state, sc.final).tone}>{band(state, sc.final).label}</Badge>}</td>
+                  <td className="center">{categoryTab === 'all'
+                    ? (sc.orgFit === null ? <span className="tiny muted">Not rated yet</span> : <ScoreDot value={sc.orgFit} muted />)
+                    : (stars.length ? `${(stars.reduce((total, value) => total + value, 0) / stars.length).toFixed(2)} / 5` : <span className="tiny muted">Not rated yet</span>)}</td>
+                  <td>{categoryTab === 'all'
+                    ? (sc.final === null ? <span className="tiny muted">—</span> : <Badge tone={band(state, sc.final).tone}>{band(state, sc.final).label}</Badge>)
+                    : submissions.length}</td>
                   <td><button className="btn sm" aria-label={'View ratings for ' + p.name} onClick={() => setSelected(p)}>View ratings</button></td>
                 </tr>
               )
@@ -293,8 +328,8 @@ function OrgFitPanel({ cycle }) {
         </table>
       </div>
       {!people.length && <p className="card-pad small muted">No people match these filters.</p>}
-      {selected && <RatingResults employee={selected} month={month} score={personScore(state, selected.id, cycle.id)}
-        ratings={ratings.filter((entry) => entry.staffId === selected.id)} staff={state.staff}
+      {selected && <RatingResults employee={selected} month={month} score={categoryTab === 'all' ? personScore(state, selected.id, cycle.id) : null}
+        ratings={ratingsByPerson.get(selected.id) ?? []} staff={state.staff}
         onClose={() => setSelected(null)} />}
     </div>
   )
@@ -336,11 +371,11 @@ function RatingResults({ employee, month, ratings, score, staff, onClose }) {
               ))}
             </section>
           ))}
-          <section className="col gap-6 small">
+          {score && <section className="col gap-6 small">
             <p className="muted">Category rating percentage = average stars ÷ 5 × 100.</p>
             <p className="muted">Cycle Org Fit percentage = weighted rating points earned ÷ maximum points × 100.</p>
             <p><strong>Final cycle score</strong> = ({fmtPct(score.kpiPart ?? 0, 2)} KPI × {score.weights.kpiWeight}%) + ({fmtPct(score.orgFit ?? 0, 2)} Org Fit × {score.weights.orgFitWeight}%) = <strong>{fmtPct(score.final, 2)}</strong></p>
-          </section>
+          </section>}
         </div>
       ) : (
         <div className="col gap-20">
@@ -381,12 +416,20 @@ function RatingResults({ employee, month, ratings, score, staff, onClose }) {
 function PersonalRatings({ cycle, setup, status }) {
   const { state } = useStore()
   const [editing, setEditing] = useState(null)
+  const [tab, setTab] = useState(null)
+  const [drafts, setDrafts] = useState({})
   const reviewer = byId(state.staff, currentUserId(state))
   const submissions = state.orgFitSubmissions?.[cycle.id]
   const assignments = state.staff.flatMap((employee) => assignedRatingSections(setup, state, reviewer, employee).map((section) => ({
     employee, section, row: submissions?.[employee.id]?.[section]?.[reviewer.id],
   })))
   assignments.sort((a, b) => Number(b.employee.id === reviewer.id) - Number(a.employee.id === reviewer.id))
+  const tabs = Object.entries(setup.categories).map(([key, category]) => {
+    const rows = assignments.filter((assignment) => assignment.section === key)
+    return { key, label: category.name, count: rows.filter(({ row }) => !row).length }
+  })
+  const selected = tabs.find(({ key }) => key === tab) ?? tabs.find(({ count }) => count > 0) ?? tabs[0]
+  const selectedAssignments = assignments.filter(({ section }) => section === selected?.key)
 
   return (
     <div className="card">
@@ -398,30 +441,38 @@ function PersonalRatings({ cycle, setup, status }) {
         {setup.startDate && <span>Start date {fmtDate(setup.startDate)}</span>}
         {setup.endDate && <span>End date {fmtDate(setup.endDate)}</span>}
       </div>
-      {assignments.length ? (
-        <div className="scroll-x">
+      {selected ? (
+        <>
+        <div className="card-body col gap-6">
+          <Tabs tabs={tabs} value={selected.key} onChange={setTab} />
+        </div>
+        {selectedAssignments.length ? <div className="scroll-x">
           <table className="table">
             <thead><tr><th>Person</th><th>Assessment</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
-              {assignments.map(({ employee, section, row }) => {
+              {selectedAssignments.map(({ employee, section, row }) => {
                 const isSelf = employee.id === reviewer.id
                 const category = ratingSection(setup, section)
                 const name = isSelf ? category.name + ' self-assessment' : category.name
+                const key = employee.id + ':' + section
+                const action = status !== 'Open' ? 'View rating' : row ? 'Edit rating' : drafts[key] ? 'Continue' : 'Start rating'
                 return (
                   <tr key={employee.id + ':' + section}>
                     <td><div className="semi">{employee.name}{isSelf && ' (you)'}</div><div className="tiny muted">{employee.title}</div></td>
                     <td>{name}</td>
-                    <td><Badge tone={row ? 'green' : 'gray'}>{row ? 'Submitted' : 'Pending'}</Badge></td>
-                    <td>{(status === 'Open' || row) && <button className="btn sm" aria-label={(status !== 'Open' ? 'View ' : row ? 'Edit ' : 'Rate ') + employee.name + ' · ' + name}
-                      onClick={() => setEditing({ employee, section, name, row })}>{status !== 'Open' ? 'View rating' : row ? 'Edit rating' : 'Rate'}</button>}</td>
+                    <td><Badge tone={row ? 'green' : drafts[key] ? 'amber' : 'gray'}>{row ? 'Submitted' : drafts[key] ? 'In progress' : 'Pending'}</Badge></td>
+                    <td>{(status === 'Open' || row) && <button className="btn sm" aria-label={action + ' for ' + employee.name}
+                      onClick={() => setEditing({ employee, section, name, row, key })}>{action}</button>}</td>
                   </tr>
                 )
               })}
             </tbody>
           </table>
-        </div>
+        </div> : <p className="card-body muted small">No assignments in this category.</p>}
+        </>
       ) : <p className="muted small" style={{ padding: 16 }}>You have no rating assignments for this cycle.</p>}
-      {editing && <RatingForm cycle={cycle} setup={setup} status={status} assignment={editing} onClose={() => setEditing(null)} />}
+      {editing && <RatingForm cycle={cycle} setup={setup} status={status} assignment={editing}
+        draft={drafts[editing.key]} onDraft={(values) => setDrafts((current) => ({ ...current, [editing.key]: values }))} onClose={() => setEditing(null)} />}
     </div>
   )
 }
@@ -429,17 +480,17 @@ function PersonalRatings({ cycle, setup, status }) {
 const scale = ['Poor', 'Fair', 'Good', 'Very good', 'Excellent']
 const formatRatingPoints = new Intl.NumberFormat('en', { maximumSignificantDigits: 8 }).format
 
-function RatingForm({ cycle, setup, status, assignment, onClose }) {
+function RatingForm({ cycle, setup, status, assignment, draft, onDraft, onClose }) {
   const { submitOrgFitRatings } = useStore()
   const { toast } = useFeedback()
   const { employee, section, name, row } = assignment
   const category = ratingSection(setup, section)
   const { dimensions } = category
   const readOnly = status !== 'Open'
-  const [values, setValues] = useState(() => row?.slice() || Array(dimensions.length).fill(''))
+  const values = (readOnly ? row : draft || row) ?? Array(dimensions.length).fill('')
 
   return (
-    <Modal size="rating-modal" title={name} sub={employee.name + ' · ' + cycle.name} onClose={onClose} footer={
+    <Modal size="rating-modal" title={name} sub={`You’re rating ${employee.name} · ${cycle.name}`} onClose={onClose} footer={
       <>
         <button className="btn" onClick={onClose}>{readOnly ? 'Close' : 'Cancel'}</button>
         {!readOnly && <button className="btn primary" disabled={!validRatings(setup, section, values)} onClick={() => {
@@ -448,16 +499,19 @@ function RatingForm({ cycle, setup, status, assignment, onClose }) {
             return
           }
           submitOrgFitRatings(cycle.id, employee.id, section, values)
+          onDraft(undefined)
           toast('Rating submitted')
           onClose()
         }}>Submit rating</button>}
       </>
     }>
       <div>
-        {dimensions.map(([label], index) => (
+        {ratingCategoryType(section.split(':')[0], category) === 'supervisor' && <p className="small muted">Admins can see your name and answers.</p>}
+        {dimensions.map(([label, description], index) => (
           <div className="rating-dimension" key={index}>
             <div>
               <div className="semi">{label}</div>
+              {description && <div className="small muted">{description}</div>}
             </div>
             <div>
               <div className="rating-stars rating-stars-labeled" role="radiogroup" aria-label={label}>
@@ -469,7 +523,7 @@ function RatingForm({ cycle, setup, status, assignment, onClose }) {
                       <input type="radio" name={section + '-rating-' + index}
                         aria-label={value + ' of 5, ' + word + ', ' + points + ' points'}
                         checked={values[index] === value} disabled={readOnly}
-                        onChange={() => setValues((current) => current.map((rating, i) => i === index ? value : rating))} />
+                        onChange={() => onDraft(values.map((rating, i) => i === index ? value : rating))} />
                       <Star size={20} fill={value <= values[index] ? 'currentColor' : 'none'} aria-hidden="true" />
                       <span className="rating-star-word" aria-hidden="true">{word}</span>
                       <span className="rating-star-word" aria-hidden="true">{points} pts</span>

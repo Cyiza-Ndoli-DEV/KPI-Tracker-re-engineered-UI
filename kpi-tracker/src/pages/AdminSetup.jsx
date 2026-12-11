@@ -5,6 +5,7 @@ import { useStore } from '../store'
 import { Field, NumInput, Badge, useFeedback } from '../components/ui'
 import { DEFAULT_BANDS } from '../lib/calc'
 import { round } from '../lib/utils'
+import { ratingWeightError } from '../lib/orgFit'
 
 const TONES = ['green', 'blue', 'amber', 'red', 'violet', 'gray']
 
@@ -28,6 +29,10 @@ export function SetupPanel() {
   if (new Set(bands.map((b) => Number(b.min))).size !== bands.length) errors.push('Two bands cannot start at the same score.')
   if (!bands.some((b) => Number(b.min) === 0)) errors.push('The lowest band must start at 0%.')
   if (Number(scoring.kpiWeight) + Number(scoring.orgFitWeight) !== 100) errors.push('KPI weight + Org Fit weight must equal 100%.')
+  if (Number(scoring.orgFitWeight) < (st.scoring?.orgFitWeight ?? 30)) {
+    const error = ratingWeightError(state, Number(scoring.orgFitWeight))
+    if (error) errors.push(error)
+  }
   if (!(Number(days) >= 1)) errors.push('The edit window must be at least 1 day.')
   if (!presets.length) errors.push('Keep at least one partial-completion preset.')
 

@@ -24,6 +24,17 @@ export const beliefs = [
 export const defaultRatingCategories = {
   team: { name: 'Team Rating', dimensions: team, points: 5 },
   beliefs: { name: 'Company Beliefs', dimensions: beliefs, points: 20 },
+  supervisor: { name: 'Supervisor Feedback', dimensions: [
+    ['Communication', 'Sets clear expectations and listens to feedback.'],
+    ['Support', 'Provides guidance and helps remove blockers.'],
+    ['Fairness', 'Treats team members consistently and respectfully.'],
+  ], points: 5 },
+}
+
+export const ratingDirections = {
+  team: 'Team members rate their teammates and complete a self-assessment.',
+  beliefs: 'Supervisors rate staff below them.',
+  supervisor: 'Staff rate supervisors above them.',
 }
 
 export const defaultRatingSetup = { enabled: false, startDate: '', endDate: '', categories: defaultRatingCategories }
@@ -52,7 +63,7 @@ export function removeLegacyKeeperRatings(state) {
     const scores = (state.orgFit ??= {})[id] ??= {}
     const staffToRescore = removed.length ? Object.entries(submissions) : affected
     for (const [staffId, sections] of staffToRescore) {
-      const points = fitPoints(next, sections, staffId)
+      const points = fitPoints(next, sections, state.staff.find(({ id }) => id === staffId))
       if (points === null) delete scores[staffId]
       else scores[staffId] = Number((points / 40 * 100).toFixed(2))
     }
@@ -128,7 +139,21 @@ function validDate(date) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date
 }
 
-export function ratingSetupError(setup) {
+export function ratingPointsError(setup, weight = 30) {
+  const total = Object.values(setup.categories).reduce((sum, category) => sum + category.points, 0)
+  return total > weight ? `Category points total ${total}. The ${weight}% Org Fit weight allows up to ${weight} points.` : ''
+}
+
+export function ratingWeightError(state, weight) {
+  for (const cycle of state.cycles) {
+    if (cycle.status === 'ended') continue
+    const error = ratingPointsError(state.orgFitSetup?.[cycle.id] ?? defaultRatingSetup, weight)
+    if (error) return `${cycle.name} — ${error}`
+  }
+  return ''
+}
+
+export function ratingSetupError(setup, weight = 30) {
   if (!validDate(setup.startDate) || !validDate(setup.endDate)) return 'Enter valid rating dates.'
   if (setup.startDate && setup.endDate && setup.startDate > setup.endDate) return 'The closing date must be on or after the opening date.'
   const entries = Object.entries(setup.categories)
@@ -144,7 +169,7 @@ export function ratingSetupError(setup) {
       return !Number.isFinite(points) || points <= 0
     })) return 'Enter positive points for each criterion.'
   }
-  return ''
+  return ratingPointsError(setup, weight)
 }
 
 export function ratingAssignments(state, reviewer, employee) {
@@ -152,22 +177,29 @@ export function ratingAssignments(state, reviewer, employee) {
   if (reviewer.id === employee.id) return ['team']
   if (reviewer.departmentId !== employee.departmentId) return []
 
-  const department = state.departments.find(({ id }) => id === employee.departmentId)
-  const employeeTeam = state.teams.find(({ id }) => id === employee.teamId)
-  const reviewerTeam = state.teams.find(({ id }) => id === reviewer.teamId)
-  const sameGroup = employee.teamId
-    ? reviewer.teamId === employee.teamId
-    : !reviewer.teamId
-  const ratesTeamLead = reviewerTeam?.leadId === employee.id
-  const ratesHead = department?.headId === employee.id
-  const departmentLead = department?.headId === reviewer.id
-  const teamLead = employeeTeam?.leadId === reviewer.id
-  const directReportOfHead = ratesHead && (!reviewer.teamId || reviewerTeam?.leadId === reviewer.id)
-
   const sections = []
-  if (sameGroup || ratesTeamLead || ratesHead) sections.push('team')
-  if (teamLead || departmentLead || directReportOfHead) sections.push('beliefs')
+  if (employee.teamId && reviewer.teamId === employee.teamId) sections.push('team')
+  if (reportsTo(state, employee, reviewer.id)) sections.push('beliefs')
+  if (reportsTo(state, reviewer, employee.id)) sections.push('supervisor')
   return sections
+}
+
+function reportsTo(state, person, supervisorId) {
+  const visited = new Set([person.id])
+  for (let id = directSupervisor(state, person); id && !visited.has(id);) {
+    if (id === supervisorId) return true
+    visited.add(id)
+    const supervisor = state.staff.find((item) => item.id === id)
+    id = supervisor ? directSupervisor(state, supervisor) : null
+  }
+  return false
+}
+
+function directSupervisor(state, person) {
+  const headId = state.departments.find(({ id }) => id === person.departmentId)?.headId
+  if (headId === person.id) return null
+  const leadId = state.teams.find(({ id }) => id === person.teamId)?.leadId
+  return leadId && leadId !== person.id ? leadId : headId
 }
 
 export function validRatings(setup, section, row) {
@@ -187,12 +219,13 @@ function sectionPoints(setup, section, rows) {
   return total / values.length / maxPerReviewer * category.points
 }
 
-export function fitPoints(setup, submissions, employeeId) {
+export function fitPoints(setup, submissions, employee) {
   let earned = 0
   let maximum = 0
   for (const [key, category] of Object.entries(setup.categories)) {
     const type = ratingCategoryType(key, category)
-    if (type === 'team' && !validRatings(setup, key, submissions[key]?.[employeeId])) return null
+    if (type === 'supervisor') continue
+    if (type === 'team' && !validRatings(setup, key, submissions[key]?.[employee?.id])) return null
     const points = sectionPoints(setup, key, submissions[key])
     if (points === null) return null
     earned += points
