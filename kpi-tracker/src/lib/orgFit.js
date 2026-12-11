@@ -24,7 +24,7 @@ export const beliefs = [
 export const defaultRatingCategories = {
   team: { name: 'Team Rating', dimensions: team, points: 5 },
   beliefs: { name: 'Company Beliefs', dimensions: beliefs, points: 20 },
-  supervisor: { name: 'Supervisor Feedback', dimensions: [
+  supervisor: { name: 'Rating Supervisor', dimensions: [
     ['Communication', 'Sets clear expectations and listens to feedback.'],
     ['Support', 'Provides guidance and helps remove blockers.'],
     ['Fairness', 'Treats team members consistently and respectfully.'],
@@ -38,6 +38,18 @@ export const ratingDirections = {
 }
 
 export const defaultRatingSetup = { enabled: false, startDate: '', endDate: '', categories: defaultRatingCategories }
+
+export function renameSupervisorRating(state) {
+  const rename = (category) => {
+    if (category?.name === 'Supervisor Feedback') category.name = defaultRatingCategories.supervisor.name
+  }
+  for (const setup of Object.values(state.orgFitSetup ?? {})) Object.values(setup.categories ?? {}).forEach(rename)
+  for (const history of Object.values(state.orgFitRatingHistory ?? {})) history.forEach(({ category }) => rename(category))
+  for (const archives of Object.values(state.orgFitRatingArchive ?? {})) {
+    for (const { categories } of archives) Object.values(categories ?? {}).forEach(rename)
+  }
+  return state
+}
 
 export function removeLegacyKeeperRatings(state) {
   for (const { id } of state.cycles) {

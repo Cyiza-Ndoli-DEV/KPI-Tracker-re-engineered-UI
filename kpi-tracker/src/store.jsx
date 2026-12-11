@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { addSampleKeeperTests, addSampleRatings, createSeed, ROLES } from './data/seed'
 import { uid, nowISO, todayISO, minISO, maxISO, addDays, round, sum } from './lib/utils'
 import { byId, currentPeriod, childAllocations, allocationUpdates, unitName, kpiPeriods, cumulativeAt, canReassignKpi, kpiReassignmentCandidates } from './lib/calc'
-import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, fitPoints, ratingDate, ratingHistory, ratingSection, ratingSetupError, ratingStatus, ratingWeightError, removeLegacyKeeperRatings, validRatings } from './lib/orgFit'
+import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, fitPoints, ratingDate, ratingHistory, ratingSection, ratingSetupError, ratingStatus, ratingWeightError, removeLegacyKeeperRatings, renameSupervisorRating, validRatings } from './lib/orgFit'
 import { commitDraftToEntities, draftFromGoal } from './lib/draft'
 import { keeperItems, keeperReports, retentionKey, validKeeperTest } from './lib/keeperTest'
 
@@ -16,7 +16,7 @@ function load() {
     const raw = localStorage.getItem(KEY)
     if (!raw) return null
     const s = JSON.parse(raw)
-    return s.version === VERSION ? addSampleKeeperTests(addSampleRatings(removeLegacyKeeperRatings(s))) : null
+    return s.version === VERSION ? addSampleKeeperTests(addSampleRatings(renameSupervisorRating(removeLegacyKeeperRatings(s)))) : null
   } catch {
     return null
   }

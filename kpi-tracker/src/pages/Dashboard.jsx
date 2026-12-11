@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Building2, CalendarDays, Flag, Layers3, List, Network, Target, UserRound, UsersRound } from 'lucide-react'
 import { useStore, useCurrentUser } from '../store'
-import { byId, KPI_TYPES } from '../lib/calc'
+import { byId } from '../lib/calc'
 import { contributions, dashboardData, dashboardMonths, kpisNeedingAttention, organisationPerformance, performance } from '../lib/dashboard'
 import { fmtDate, fmtPct } from '../lib/utils'
 import { Badge, Link, Modal } from '../components/ui'
@@ -66,13 +66,12 @@ function Table({ columns, rows, empty = 'No data for this month.' }) {
 }
 
 function KpiTable({ rows, status, compact = false }) {
-  return <Table columns={compact ? ['KPI (Type)', 'Target', 'Actual', 'Achievement'] : ['KPI', 'Type', 'Target', 'Actual', 'Achievement', 'Status']}
+  return <Table columns={compact ? ['KPI', 'Target', 'Actual', 'Achievement'] : ['KPI', 'Target', 'Actual', 'Achievement', 'Status']}
     rows={rows.map(({ id, to, kpi, stats }) => {
-      const type = KPI_TYPES[kpi.type].label
       const values = [valueLabel(kpi, stats.target), valueLabel(kpi, stats.current), <Achievement score={stats.progress} />]
       return compact
-        ? [id, <Link to={to}>{kpi.name} <small>({type})</small></Link>, ...values]
-        : [id, <Link to={to}>{kpi.name}</Link>, <span className={'pd-pill pd-type ' + kpi.type}>{type}</span>, ...values, <Status status={status(stats.progress)} />]
+        ? [id, <Link to={to}>{kpi.name}</Link>, ...values]
+        : [id, <Link to={to}>{kpi.name}</Link>, ...values, <Status status={status(stats.progress)} />]
     })} />
 }
 
@@ -86,7 +85,7 @@ function KpiAttentionDialog({ rows, goals, onClose }) {
             <thead><tr><th>KPI</th><th>Goal</th><th>Target</th><th>Achieved</th><th>Progress</th><th>Status</th></tr></thead>
             <tbody>{rows.map(({ id, to, kpi, stats, status }) => (
               <tr key={id}>
-                <td><Link to={to} className="semi">{kpi.name}</Link><div className="small muted">{KPI_TYPES[kpi.type].label}</div></td>
+                <td><Link to={to} className="semi">{kpi.name}</Link></td>
                 <td>{byId(goals, kpi.goalId)?.name}</td>
                 <td>{valueLabel(kpi, stats.target)}</td>
                 <td>{valueLabel(kpi, stats.current)}</td>
@@ -206,7 +205,7 @@ function DashboardContent({ state, user, cycle, month, months, admin, department
   const shares = department || team ? contributions(state, rows, team, month.date) : []
   const contributionPanel = <Panel title={team ? 'Contribution to Department & Organisation' : 'Contribution to Organisational KPIs'}>
     <Table columns={['KPI', 'Contribution', 'Achievement']} rows={shares.map(({ id, kpi, label, share, score }) => [id,
-      <span className="pd-contribution"><Network size={19} aria-hidden="true" /><span>{kpi.name}<small>{label} · {KPI_TYPES[kpi.type].label}</small></span></span>,
+      <span className="pd-contribution"><Network size={19} aria-hidden="true" /><span>{kpi.name}<small>{label}</small></span></span>,
       percent(share), <Achievement score={score} />,
     ])} />
   </Panel>

@@ -117,7 +117,11 @@ function RatingCategories({ cycle, setup }) {
 
 function CategoryEditor({ setup, editor, hasRatings, onSave, onClose }) {
   const { state } = useStore()
-  const [category, setCategory] = useState(editor.category)
+  const templates = Object.entries(defaultRatingSetup.categories)
+  const [category, setCategory] = useState(() => {
+    const template = templates.find(([, { name }]) => name === editor.category.name)
+    return template ? { ...editor.category, type: template[0] } : editor.category
+  })
   const type = ratingCategoryType(editor.id, category)
   const editing = Boolean(setup.categories[editor.id])
   const next = { ...setup, categories: { ...setup.categories, [editor.id]: category } }
@@ -133,8 +137,14 @@ function CategoryEditor({ setup, editor, hasRatings, onSave, onClose }) {
       <div className="col gap-12">
         <label className="col gap-6 small">Rating category
           <select className="input" value={category.name} onChange={(event) => {
-            const template = Object.values(defaultRatingSetup.categories).find(({ name }) => name === event.target.value)
-            setCategory(template ? { ...category, ...(editing ? { name: template.name } : template) } : { ...category, name: '' })
+            const match = templates.find(([, { name }]) => name === event.target.value)
+            if (!match) {
+              const name = event.target.value
+              setCategory({ ...category, name, type: name ? ratingCategoryType(editor.id, editor.category) : '' })
+              return
+            }
+            const [key, template] = match
+            setCategory({ ...category, ...(editing ? { name: template.name } : template), type: key })
           }}>
             <option value="">Select category</option>
             {editing && !Object.values(defaultRatingSetup.categories).some(({ name }) => name === editor.category.name) && <option>{editor.category.name}</option>}
@@ -142,10 +152,7 @@ function CategoryEditor({ setup, editor, hasRatings, onSave, onClose }) {
           </select>
         </label>
         <label className="col gap-6 small">Who rates whom
-          <select className="input" value={type} onChange={(event) => setCategory({ ...category, type: event.target.value })}>
-            <option value="">Select who rates whom</option>
-            {Object.entries(ratingDirections).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
+          <input className="input" value={ratingDirections[type] ?? ''} placeholder="Select a rating category" readOnly />
         </label>
         <div className="rating-settings-grid">
           <label className="col gap-6 small">Category points
