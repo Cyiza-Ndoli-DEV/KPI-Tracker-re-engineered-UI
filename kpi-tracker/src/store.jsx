@@ -6,6 +6,7 @@ import { byId, currentPeriod, childAllocations, allocationUpdates, unitName, kpi
 import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, fitPoints, ratingDate, ratingHistory, ratingSection, ratingSetupError, ratingStatus, ratingWeightError, removeLegacyKeeperRatings, renameSupervisorRating, validRatings } from './lib/orgFit'
 import { commitDraftToEntities, draftFromGoal } from './lib/draft'
 import { keeperItems, keeperReports, retentionKey, validKeeperTest } from './lib/keeperTest'
+import defaultEmails from './data/emailTemplates.json'
 
 const VERSION = 9
 const KEY = `pahappa-kpi-prototype-v${VERSION}`
@@ -145,6 +146,16 @@ export function StoreProvider({ children }) {
           reason: previous?.reason,
           updatedAt: nowISO(),
         }
+      }),
+      saveEmailTemplate: (template, remove = false) => mutate((n) => {
+        if (n.role !== 'admin') return
+        const list = n.emailTemplates ??= structuredClone(defaultEmails)
+        const index = list.findIndex(item => item.id === template.id)
+        if (remove && index < 0) return
+        if (remove) list.splice(index, 1)
+        else if (index < 0) list.unshift(template)
+        else list[index] = template
+        log(n, { action: remove ? 'Email template deleted' : index < 0 ? 'Email template created' : 'Email template edited', subject: template.name })
       }),
       updateSettings: (patch) => mutate((n) => {
         if (patch.scoring && patch.scoring.orgFitWeight < (n.settings.scoring?.orgFitWeight ?? 30) && ratingWeightError(n, patch.scoring.orgFitWeight)) return

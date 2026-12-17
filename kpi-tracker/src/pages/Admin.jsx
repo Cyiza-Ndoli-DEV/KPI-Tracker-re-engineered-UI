@@ -6,6 +6,8 @@ import { valueLabel } from '../components/KpiWidgets'
 import { AuditTable } from './KpiDetail'
 import { SetupPanel } from './AdminSetup'
 import KeeperTestSettings from './KeeperTestSettings'
+import EmailTemplates from './EmailTemplates'
+import { Mail } from 'lucide-react'
 import { byId, unitName } from '../lib/calc'
 import { fmtDate, fmtDateTime, timeAgo } from '../lib/utils'
 
@@ -32,6 +34,7 @@ export default function Admin() {
         <Tabs value={section} onChange={setSection} tabs={[
           { key: 'setup', label: 'Set up', icon: <Settings size={15} /> },
           { key: 'keeper-test', label: 'Keeper Test', icon: <ClipboardCheck size={15} /> },
+          { key: 'emails', label: 'Email Templates', icon: <Mail size={15} /> },
           { key: 'requests', label: 'Edit requests', icon: <Lock size={15} />, count: pending.length || undefined },
           { key: 'audit', label: 'Audit log', icon: <ScrollText size={15} /> },
         ]} />
@@ -39,6 +42,7 @@ export default function Admin() {
 
       {section === 'setup' && <SetupPanel />}
       {section === 'keeper-test' && <KeeperTestSettings />}
+      {section === 'emails' && state.role === 'admin' && <EmailTemplates />}
 
       {section === 'requests' && (<>
       <div className="card">

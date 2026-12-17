@@ -1,6 +1,8 @@
 import { Fragment, useMemo, useState } from 'react'
 import { BarChart3, Trophy, Building2, UsersRound, User, Target, ClipboardCheck, Download, Printer, Lightbulb, TrendingUp, Gauge, Users, CalendarClock, Info, ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, AlertTriangle, LifeBuoy, UserX, FileSpreadsheet, ArrowRight, LineChart as LineIcon } from 'lucide-react'
 import { Mail } from 'lucide-react'
+import defaultEmails from '../data/emailTemplates.json'
+import { mergeEmail, hasUnfilledFields } from '../lib/email'
 import { useStore, useCurrentUser } from '../store'
 import { Tabs, Badge, Progress, Avatar, Empty, Field, Link, Modal, Seg, toneFor, useFeedback, navigate, PctBar, SearchField } from '../components/ui'
 import { valueLabel, LineChart } from '../components/KpiWidgets'
@@ -8,7 +10,7 @@ import BandScale from '../components/BandScale'
 import CountChart from '../components/CountChart'
 import { Toggle, KpiIcon, useOpenState } from '../components/Hierarchy'
 import Rankings from './Rankings'
-import { byId, bandsOf, cycleGoals, goalKpis, goalProgress, currentPeriod, progressSeries, KPI_TYPES } from '../lib/calc'
+import { allocationUpdates, byId, bandsOf, cycleGoals, goalKpis, goalProgress, currentPeriod, progressSeries, KPI_TYPES } from '../lib/calc'
 import { levelRows, kpiRows, unassignedStaff, unsharedNodes, updatesOverTime, recentUpdates, bandCounts, reportDefaultAsOf } from '../lib/reports'
 import { exportFullReport, exportTeamReport } from '../lib/reportExports'
 import { kpiNodes, LEVEL_NAME } from '../lib/hierarchy'
@@ -436,17 +438,33 @@ function LevelReport({ rows, level, onExport }) {
 // =====================================================================
 // Update compliance
 // =====================================================================
-function ReminderEmail({ recipient, cycle, onClose }) {
+function ReminderEmail({ recipient, cycle, report, onClose }) {
+  const { state } = useStore()
+  const templates = state.emailTemplates ?? defaultEmails
+  const reminder = templates.find(t => t.id === 'email-7')
+  const link = new URL(window.location.href)
+  link.hash = '/my-kpis'
+  const values = {
+    RecipientName: recipient.name, EmployeeName: recipient.name, CycleName: cycle.name,
+    ActionURL: link.href, OrganizationName: state.settings.orgName,
+    StartDate: fmtDate(cycle.startDate), EndDate: fmtDate(cycle.endDate),
+    LastUpdate: report.lastUpdate ? fmtDate(report.lastUpdate) : 'No updates',
+    OutstandingKPIList: report.items.map(({ kpi, stats, alloc }) => {
+      const last = allocationUpdates(state, alloc.id).filter(u => u.date <= report.lastUpdate).at(-1)
+      const target = kpi.type === 'completion' ? '100%' : valueLabel(kpi, stats.target)
+      return kpi.name + ' — ' + valueLabel(kpi, stats.current) + ' of ' + target +
+        ' · ' + (last ? 'Last updated ' + fmtDate(last.date) : 'No updates')
+    }).join('\n'),
+  }
+  const [selected, select] = useState(reminder?.id ?? '')
   const [email, setEmail] = useState(recipient.email || recipient.workEmail || '')
-  const [subject, setSubject] = useState(`KPI update reminder · ${cycle.name}`)
-  const [message, setMessage] = useState(() => {
-    const link = new URL(window.location.href)
-    link.hash = '/my-kpis'
-    return `Hi ${recipient.name},\n\nPlease update your assigned KPIs for ${cycle.name} in My KPIs.\n${link.href}\n\nThank you.`
-  })
+  const [subject, setSubject] = useState(() => mergeEmail(reminder?.subject ?? '', values))
+  const [message, setMessage] = useState(() => mergeEmail(reminder?.body ?? '', values))
+  const incomplete = hasUnfilledFields(subject + message)
 
   function compose(event) {
     event.preventDefault()
+    if (incomplete) return
     const address = encodeURIComponent(email.trim()).replace('%40', '@')
     window.location.href = `mailto:${address}?subject=${encodeURIComponent(subject.trim())}&body=${encodeURIComponent(message.replace(/\r?\n/g, '\r\n'))}`
     onClose()
@@ -456,10 +474,22 @@ function ReminderEmail({ recipient, cycle, onClose }) {
     <Modal title="Email KPI reminder" sub={recipient.name} icon={<Mail size={20} />} onClose={onClose} footer={
       <>
         <button type="button" className="btn secondary" onClick={onClose}>Cancel</button>
-        <button type="submit" className="btn primary" form="kpi-reminder" disabled={!email.trim() || !subject.trim() || !message.trim()}>Open email draft</button>
+        <button type="submit" className="btn primary" form="kpi-reminder" disabled={incomplete || !email.trim() || !subject.trim() || !message.trim()}>Open email draft</button>
       </>
     }>
       <form id="kpi-reminder" className="col gap-12" onSubmit={compose}>
+        <Field label="Email template" htmlFor="reminder-template">
+          <select className="select" id="reminder-template" value={selected} onChange={e => {
+            const t = templates.find(item => item.id === e.target.value)
+            select(e.target.value)
+            setSubject(mergeEmail(t?.subject ?? '', values))
+            setMessage(mergeEmail(t?.body ?? '', values))
+          }}>
+            <option value="">Blank message</option>
+            {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </Field>
+        {incomplete && <div role="alert">Replace the remaining wildcards with the correct details before opening the draft.</div>}
         <Field label="Recipient email" htmlFor="kpi-reminder-email" required>
           <input id="kpi-reminder-email" className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
@@ -482,7 +512,8 @@ function Compliance({ data, asOf, cycle, dept }) {
     state.role === 'admin' ||
     (state.role === 'dept_head' && state.departments.some((d) => d.id === person.departmentId && d.headId === user.id)) ||
     (state.role === 'team_lead' && state.teams.some((t) => t.id === person.teamId && t.leadId === user.id))
-  const recipient = data.stale.find(({ unit }) => unit.id === reminderId && canRemind(unit))?.unit
+  const report = data.stale.find(({ unit }) => unit.id === reminderId && canRemind(unit))
+  const recipient = report?.unit
   const nodes = useMemo(() => kpiNodes(state, cycle.id), [state, cycle.id])
   const kpis = [...new Map(nodes.map((n) => [n.kpi.id, n.kpi])).values()]
   // KPI performance graph: pick a KPI, then a level and an owner
@@ -561,7 +592,7 @@ function Compliance({ data, asOf, cycle, dept }) {
             </div>
           )}
         </div>
-        {recipient && <ReminderEmail key={recipient.id} recipient={recipient} cycle={cycle} onClose={() => setReminderId(null)} />}
+        {recipient && <ReminderEmail key={recipient.id} report={report} recipient={recipient} cycle={cycle} onClose={() => setReminderId(null)} />}
         <div className="col gap-16">
           <div className="card">
             <div className="card-head"><UserX size={18} color="var(--muted)" /><h3>People without KPIs</h3><div className="spacer" /><Badge>{data.unassigned.length}</Badge></div>

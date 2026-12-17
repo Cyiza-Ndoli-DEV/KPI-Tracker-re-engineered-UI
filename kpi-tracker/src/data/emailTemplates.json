@@ -1,0 +1,140 @@
+[
+  {
+    "id": "email-1",
+    "name": "Review cycle activated",
+    "subject": "{{CycleName}} is now active",
+    "body": "Dear {{RecipientName}},\n\nThe {{CycleName}} review cycle runs from {{StartDate}} to {{EndDate}}. You will receive your targets when each goal starts. You can review the cycle dates and details now.\n\nView review cycle\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-2",
+    "name": "Goal starts running",
+    "subject": "{{GoalName}} is now running",
+    "body": "Dear {{RecipientName}},\n\nYour work on {{GoalName}} begins on {{StartDate}} as part of {{CycleName}}. Please check your targets below and record your results in My KPIs as you achieve them.\n{{PersonalKPIList}}\n\nView my KPIs\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-3",
+    "name": "New KPI assigned",
+    "subject": "New assignment for {{GoalName}}",
+    "body": "Dear {{RecipientName}},\n\nYou are responsible for {{KPIName}} from {{StartDate}} to {{Deadline}}. Your target is {{Target}}, representing {{ContributionPercentage}}% of the allocation. Please review the assignment before recording your first result.\n\nView assignment\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-4",
+    "name": "Target or share revised",
+    "subject": "Your target for {{KPIName}} has changed",
+    "body": "Dear {{RecipientName}},\n\nFrom {{EffectiveDate}}, your target changes from {{OldTarget}} to {{NewTarget}}. Your share changes from {{OldPercentage}}% to {{NewPercentage}}%.\n{{Reason}}\nPlease use the revised target when planning your remaining work.\n\nReview updated target\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-5",
+    "name": "Deadline changed",
+    "subject": "New deadline for {{GoalOrKPIName}}",
+    "body": "Dear {{RecipientName}},\n\nThe deadline for {{GoalOrKPIName}} has moved from {{OldDeadline}} to {{NewDeadline}}.\n{{Reason}}\nPlease adjust your work plan and record your results by the new date.\n\nView revised dates\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-6",
+    "name": "KPI reassigned",
+    "subject": "Your assignment to {{KPIName}} has ended",
+    "body": "Dear {{RecipientName}},\n\nAs of {{EffectiveDate}}, you no longer need to submit updates for {{KPIName}} under {{GoalName}}. Please check My KPIs for your remaining assignments and contact your supervisor if you have questions.\n\nView my KPIs\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-7",
+    "name": "Outstanding updates",
+    "subject": "Please update your KPIs for {{CycleName}}",
+    "body": "Dear {{RecipientName}},\n\nPlease record any achievements missing from the following KPIs. The list shows each target, the recorded result and the last update date.\n{{OutstandingKPIList}}\n\nUpdate my KPIs\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-8",
+    "name": "Deadline approaching",
+    "subject": "{{DaysRemaining}} days left for {{KPIName}}",
+    "body": "Dear {{RecipientName}},\n\nYour deadline is {{Deadline}}. You have recorded {{Achieved}} against a target of {{Target}} and reached {{Progress}}% of your target. Please check the remaining work and record any outstanding results before the deadline.\n\nUpdate progress\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-9",
+    "name": "Overdue KPI",
+    "subject": "Follow up on {{KPIName}}",
+    "body": "Dear {{RecipientName}},\n\nThe deadline passed on {{Deadline}}. Your recorded result is {{Achieved}} against a target of {{Target}} ({{Progress}}%). Please review the record with your supervisor and agree on any follow-up or corrections.\n\nView KPI details\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-10",
+    "name": "Target achieved",
+    "subject": "Congratulations on reaching your {{KPIName}} target",
+    "body": "Dear {{RecipientName}},\n\nYou achieved {{Achieved}} against a target of {{Target}}, reaching {{Progress}}%. Thank you for your contribution to {{GoalName}}.\n\nView achievement\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-11",
+    "name": "Progress below expectations",
+    "subject": "Progress check for {{KPIName}}",
+    "body": "Dear {{RecipientName}},\n\nYour recorded progress is {{ActualProgress}}%. The planned level for this date is {{ExpectedProgress}}%. Please check your entries and discuss any support you need with your supervisor before {{Deadline}}.\n\nReview progress\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-12",
+    "name": "Edit request submitted",
+    "subject": "Please review an edit request from {{EmployeeName}}",
+    "body": "Dear {{RecipientName}},\n\n{{EmployeeName}} would like to correct the {{KPIName}} entry dated {{UpdateDate}}. The recorded value is {{Value}}.\n{{Reason}}\nPlease review the request and approve or decline it.\n\nReview request\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-13",
+    "name": "Edit approved",
+    "subject": "You can now correct your {{KPIName}} entry",
+    "body": "Dear {{RecipientName}},\n\nYour request to change the entry dated {{UpdateDate}} has been approved. Please save your corrections before {{ExpiryDateTime}} EAT, when the entry will lock again.\n\nEdit KPI update\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-14",
+    "name": "Edit declined",
+    "subject": "Decision on your {{KPIName}} edit request",
+    "body": "Dear {{RecipientName}},\n\nYour request to edit the entry dated {{UpdateDate}} was declined. The original submission remains unchanged.\n{{RejectionReason}}\nPlease contact your administrator if you need clarification.\n\nView original entry\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-15",
+    "name": "KPI restarted",
+    "subject": "New tracking period for {{KPIName}}",
+    "body": "Dear {{RecipientName}},\n\nThe new period runs from {{StartDate}} to {{EndDate}}. Your target is {{Target}}. Please check the dates and record results for this period under the new assignment.\n\nView new period\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-16",
+    "name": "Progress reset",
+    "subject": "Recorded results cleared for {{KPIName}}",
+    "body": "Dear {{RecipientName}},\n\nOn {{ResetDate}}, {{AdminName}} cleared the recorded updates for the current period. The period remains open.\n{{Reason}}\nPlease check with your supervisor about which achievements to enter again.\n\nReview KPI\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-17",
+    "name": "Goal stopped",
+    "subject": "Tracking has stopped for {{GoalName}}",
+    "body": "Dear {{RecipientName}},\n\nTracking stopped on {{StoppedDate}} for {{GoalName}} in {{CycleName}}. The associated KPI periods are closed. Your recorded progress of {{Progress}}% remains available for review.\n\nView goal results\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-18",
+    "name": "Cycle ending soon",
+    "subject": "{{CycleName}} ends on {{EndDate}}",
+    "body": "Dear {{RecipientName}},\n\nYou have {{DaysRemaining}} days left in this cycle. Please record outstanding achievements, check your entries, request any corrections and complete pending assessments before {{EndDate}}.\n\nReview my performance\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-19",
+    "name": "Cycle ended",
+    "subject": "{{CycleName}} has closed",
+    "body": "Dear {{RecipientName}},\n\nThe review cycle ended on {{EndDate}}. KPI tracking is now closed. You can still review the achievements recorded during this cycle. Thank you for your contribution.\n\nView cycle results\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-20",
+    "name": "Organizational Fit assigned",
+    "subject": "Organizational Fit assessment due {{Deadline}}",
+    "body": "Dear {{RecipientName}},\n\nPlease complete the {{Category}} assessment for {{EmployeeName}} as part of {{CycleName}}. Base your ratings on specific examples from this cycle and submit them by {{Deadline}}.\n\nComplete assessment\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-21",
+    "name": "Keeper Test assigned",
+    "subject": "Confidential review due {{Deadline}}",
+    "body": "Dear {{RecipientName}},\n\nYou have {{PendingCount}} Keeper Test assessments for your direct reports in {{CycleName}}. Please submit your responses securely in the tracker by {{Deadline}}. Keep your answers confidential.\n\nComplete Keeper Test\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-22",
+    "name": "Assessment reminder",
+    "subject": "Pending assessments for {{CycleName}}",
+    "body": "Dear {{RecipientName}},\n\nPlease complete your remaining assessments by {{Deadline}}.\nOrganizational Fit assessments remaining   {{OrgFitCount}}\nKeeper Test assessments remaining   {{KeeperTestCount}}\nSign in to review your assignments and submit your responses.\n\nComplete pending assessments\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  },
+  {
+    "id": "email-23",
+    "name": "Performance report released",
+    "subject": "Your {{CycleName}} performance report is ready",
+    "body": "Dear {{RecipientName}},\n\nYour performance report for {{CycleName}} is available. Sign in to review your KPI achievements, performance summary and feedback shared with you. Please contact your supervisor if you would like to discuss your results.\n\nView my performance report\n{{ActionURL}}\n\nRegards,\nPahappa HR"
+  }
+]
