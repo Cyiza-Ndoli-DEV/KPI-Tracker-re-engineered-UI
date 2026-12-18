@@ -87,7 +87,7 @@ export default function Rankings({ deptFilter = 'all', onDepartmentChange, repor
                 <Avatar name={r.p.name} size="lg" />
                 <div className="spacer" style={{ minWidth: 0 }}>
                   <div className="bold">{r.p.name}</div>
-                  <div className="tiny muted">{r.p.title} ? {byId(state.departments, r.p.departmentId)?.name}</div>
+                  <div className="tiny muted">{r.p.title} · {byId(state.departments, r.p.departmentId)?.name}</div>
                   <div className="tiny muted mt-4">KPI {fmtPct(r.kpiPart, 0)} · Org Fit {r.orgFit === null ? '—' : `${r.orgFit}%`}</div>
                 </div>
                 <ScoreTile value={r.final} label="final score" width={90} />
@@ -118,7 +118,7 @@ export default function Rankings({ deptFilter = 'all', onDepartmentChange, repor
                       <td><div className="row gap-6"><Avatar name={r.p.name} size="sm" /><div><div className="semi nowrap">{r.p.name} {r.isLead && <Badge tone="violet">team lead</Badge>}</div><div className="tiny muted">{r.p.title}</div></div></div></td>
                       <td className="small">{byId(state.departments, r.p.departmentId)?.name}{r.p.teamId ? ` · ${byId(state.teams, r.p.teamId)?.name}` : ''}</td>
                       <td className="right mono">{r.count}</td>
-                      <td><PctBar value={r.kpiPart} width={70} title={r.isLead ? `Average of ${r.members} team members` : 'Average of own KPIs'} />{r.isLead && <div className="tiny muted">team avg</div>}</td>
+                      <td><span className="row gap-6"><PctBar value={r.kpiPart} width={70} title={r.isLead ? `Average of ${r.members} team members` : 'Average of own KPIs'} />{r.isLead && <span className="tiny muted">team avg</span>}</span></td>
                       <td>{r.orgFit === null ? <span className="tiny muted">—</span> : <PctBar value={r.orgFit} width={70} muted />}</td>
                       <td><PctBar value={r.final} width={90} /></td>
                       <td><Badge tone={b.tone}>{b.label}</Badge></td>

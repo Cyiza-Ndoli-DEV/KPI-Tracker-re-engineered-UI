@@ -120,7 +120,7 @@ export default function Layout({ route, children }) {
               <select value={currentUserId(state)} onChange={(e) => setDemoUser(e.target.value)}>
                 {state.staff.filter((person) => person.active !== false).map((person) => (
                   <option key={person.id} value={person.id}>
-                    {person.name} ? {person.id === ROLES.admin.userId ? ROLES.admin.label : person.title}
+                    {person.name} · {person.id === ROLES.admin.userId ? ROLES.admin.label : person.title}
                   </option>
                 ))}
               </select>

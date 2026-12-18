@@ -123,7 +123,7 @@ export default function GoalsTable({ goals, deep = true, selection }) {
                             <span className="semi">{k.name}</span>
                           </div>
                         </td>
-                        <td className="small muted">KPI · {KPI_TYPES[k.type].label}</td>
+                        <td className="small muted nowrap">KPI · {KPI_TYPES[k.type].label}</td>
                         <td />
                         <td className="tiny muted">{per ? fmtRange(per.startDate, per.endDate) : '—'}</td>
                         <td className="right small nowrap"><b>{k.weight}%</b> <span className="muted">to goal</span></td>

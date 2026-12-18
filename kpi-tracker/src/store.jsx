@@ -252,7 +252,7 @@ export function StoreProvider({ children }) {
         }
         log(n, {
           action: 'Org Fit rating submitted',
-          subject: [employee.name, ratingSection(setup, section).name, cycle.name].join(' ? '),
+          subject: [employee.name, ratingSection(setup, section).name, cycle.name].join(' · '),
           newValue: 'Submitted',
         })
       }),

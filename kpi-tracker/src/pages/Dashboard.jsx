@@ -106,16 +106,12 @@ function KpiAttentionDialog({ rows, goals, onClose }) {
 }
 
 function ActionsTable({ items }) {
-  return <Table columns={['Goal / KPI', 'Progress', 'Expected by now', 'Issue', 'Due']} empty="No goals or KPIs are behind schedule or underperforming."
+  return <Table columns={['Goal / KPI', 'Progress', 'Issue', 'Due']} empty="No goals or KPIs are behind schedule or underperforming."
     rows={items.map((item) => [item.id,
       <span className="pd-contribution">{item.kind === 'Goal' ? <Flag size={17} aria-hidden="true" /> : <Layers3 size={17} aria-hidden="true" />}
         <span><Link to={item.to}>{item.name}</Link><small>{item.kind}</small></span></span>,
       <Achievement score={item.progress} />,
-      percent(item.expected),
-      <span className="pd-issues">
-        {item.behindSchedule && <span className="pd-pill amber">Behind schedule</span>}
-        {item.underperforming && <span className={'pd-pill ' + tone[item.status]}>Underperforming</span>}
-      </span>,
+      item.behindSchedule ? <span className="pd-pill amber">Behind schedule</span> : '—',
       fmtDate(item.due),
     ])} />
 }
@@ -277,9 +273,11 @@ function DashboardContent({ state, user, cycle, month, months, admin, department
             <Table columns={['Goal', 'Progress']} rows={goals.map(({ id, name, score }) => [id, <span className="pd-contribution"><Flag size={19} aria-hidden="true" /><Link to={'/goals/' + id}>{name}</Link></span>, <Achievement score={score} />])} />
           </Panel>
           <Panel title="Top Organisation KPIs" to="/kpis" link="View all KPIs"><KpiTable rows={[...rows].sort((a, b) => b.stats.progress - a.stats.progress).slice(0, 3)} compact /></Panel>
-          <Panel title="Key Management Actions Required" icon={Target} to="/reports" link="View details"><ActionsTable items={managementActions(goals, rows, data.status, month.date)} /></Panel>
         </div>
       </div>
+      <Panel title="Key Management Actions Required" icon={Target} to="/reports" link="View details" className="pd-actions-panel">
+        <ActionsTable items={managementActions(goals, rows, data.status, month.date)} />
+      </Panel>
     </>
   }
 

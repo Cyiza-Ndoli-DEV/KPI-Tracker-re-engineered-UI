@@ -125,4 +125,9 @@
 /* Overall Progress label stands out from the other cards */
 .pd-metric-label-strong { font-weight: 700; }
 .pd-metric-sub { display: block; margin-top: 2px; font-size: 12px; color: #56657c; line-height: 1.25; }
-.pd-issues { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+
+/* Key Management Actions Required: full width, one line per row, columns sized to their content */
+.pd-actions-panel .pd-table { table-layout: auto; }
+.pd-actions-panel .pd-table :is(th, td) { vertical-align: middle; white-space: nowrap; }
+.pd-actions-panel .pd-table tbody th { width: 40%; }
+.pd-actions-panel .pd-achievement { min-width: 150px; }
