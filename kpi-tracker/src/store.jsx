@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { addSampleKeeperTests, addSampleRatings, createSeed, ROLES } from './data/seed'
 import { uid, nowISO, todayISO, minISO, maxISO, addDays, round, sum } from './lib/utils'
-import { byId, currentPeriod, childAllocations, allocationUpdates, unitName, kpiPeriods, cumulativeAt, canReassignKpi, kpiReassignmentCandidates } from './lib/calc'
+import { byId, currentPeriod, childAllocations, allocationUpdates, unitName, kpiPeriods, cumulativeAt, canReassignKpi, kpiReassignmentCandidates, goalStartCheck } from './lib/calc'
 import { assignedRatingSections, changedRatingSections, criterionPoints, defaultRatingSetup, fitPoints, ratingDate, ratingHistory, ratingSection, ratingSetupError, ratingStatus, ratingWeightError, removeLegacyKeeperRatings, renameSupervisorRating, validRatings } from './lib/orgFit'
 import { commitDraftToEntities, draftFromGoal } from './lib/draft'
 import { keeperItems, keeperReports, retentionKey, validKeeperTest } from './lib/keeperTest'
@@ -343,6 +343,17 @@ export function StoreProvider({ children }) {
         g.status = 'running'
         g.startedAt = nowISO()
         log(n, { action: 'Goal started', goalId: id, subject: g.name, oldValue: 'Ready', newValue: 'Running' })
+      }),
+      /** Start several goals at once. Goals that fail a start check are skipped. */
+      startGoals: (ids) => mutate((n) => {
+        if (n.role !== 'admin') return
+        for (const id of ids) {
+          const g = byId(n.goals, id)
+          if (!g || !goalStartCheck(n, g).ok) continue
+          g.status = 'running'
+          g.startedAt = nowISO()
+          log(n, { action: 'Goal started', goalId: id, subject: g.name, oldValue: 'Ready', newValue: 'Running', note: 'Bulk activation' })
+        }
       }),
       stopGoal: (id) => mutate((n) => {
         const g = byId(n.goals, id)

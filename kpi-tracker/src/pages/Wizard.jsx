@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PencilLine, ArrowLeft, ArrowRight, Save, SkipForward, Plus, Trash2, Building2, UsersRound, User, Target, FileSpreadsheet, CheckCircle2, AlertTriangle, AlertCircle, Wand2, Play, Copy, CalendarRange, Sparkles, ChevronDown, ChevronRight } from 'lucide-react'
 import { useStore, currentUserId } from '../store'
-import { Field, NumInput, Seg, Badge, Alert, Empty, Modal, Link, navigate, useFeedback } from '../components/ui'
+import { Field, NumInput, Seg, Badge, Alert, Empty, Modal, Link, navigate, useFeedback, GoalStatus } from '../components/ui'
 import AllocationEditor, { StaffPicker, equalize, defaultMethod } from '../components/AllocationEditor'
 import ExcelUpload from '../components/ExcelUpload'
 import { STEPS, emptyDraft, newKpi, validateDraft, kpiTarget, deptTarget, teamTarget, groupRows, pctTotal, teamsPctOfDept, directPctOfDept, isSum } from '../lib/draft'
@@ -1003,7 +1003,7 @@ function DoneScreen({ state, draft, goalId, startGoal }) {
       </div>
       <h1>“{draft.goal.name}” is set up</h1>
       <div className="row gap-8 mt-8" style={{ justifyContent: 'center' }}>
-        {goal && <Badge>{goal.status}</Badge>}
+        {goal && <GoalStatus status={goal.status} />}
         {!canStart && goal && goal.startDate > todayISO() && <span className="small muted">Start date {fmtDate(goal.startDate)}</span>}
       </div>
       <div className="row mt-24" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>

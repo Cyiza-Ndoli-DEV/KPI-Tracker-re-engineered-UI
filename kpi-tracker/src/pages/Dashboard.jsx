@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Building2, CalendarDays, Flag, Layers3, List, Network, Target, UserRound, UsersRound } from 'lucide-react'
+import { Building2, CalendarDays, Flag, HeartHandshake, Layers3, List, Network, Target, UserRound, UsersRound } from 'lucide-react'
 import { useStore, useCurrentUser } from '../store'
 import { byId } from '../lib/calc'
-import { contributions, dashboardData, dashboardMonths, kpisNeedingAttention, organisationPerformance, performance } from '../lib/dashboard'
+import { contributions, dashboardData, dashboardMonths, kpisNeedingAttention, managementActions, orgFitSummary, organisationPerformance, performance } from '../lib/dashboard'
 import { fmtDate, fmtPct } from '../lib/utils'
 import { Badge, Link, Modal } from '../components/ui'
 import { valueLabel } from '../components/KpiWidgets'
@@ -18,11 +18,15 @@ const percent = (value) => value == null ? '—' : fmtPct(value, 0)
 const tone = { 'On track': 'green', 'At risk': 'amber', Behind: 'red', Unassigned: 'neutral' }
 const clamp = (value) => Math.min(100, Math.max(0, value ?? 0))
 
-function Metric({ icon: Icon, label, value, color = 'blue', identity, onClick }) {
+function Metric({ icon: Icon, label, value, sub, color = 'blue', identity, strong, onClick }) {
   const className = 'pd-metric pd-' + (identity ? 'identity' : color)
   const content = <>
     <span className="pd-metric-icon"><Icon size={33} aria-hidden="true" /></span>
-    <span><span className="pd-metric-label">{label}</span><strong className="pd-metric-value">{value}</strong></span>
+    <span>
+      <span className={'pd-metric-label' + (strong ? ' pd-metric-label-strong' : '')}>{label}</span>
+      <strong className="pd-metric-value">{value}</strong>
+      {sub && <span className="pd-metric-sub">{sub}</span>}
+    </span>
   </>
   return onClick ? (
     <button type="button" onClick={onClick} aria-haspopup="dialog" className={className + ' pd-metric-trigger'}>
@@ -99,6 +103,21 @@ function KpiAttentionDialog({ rows, goals, onClose }) {
     </Modal>,
     document.body,
   )
+}
+
+function ActionsTable({ items }) {
+  return <Table columns={['Goal / KPI', 'Progress', 'Expected by now', 'Issue', 'Due']} empty="No goals or KPIs are behind schedule or underperforming."
+    rows={items.map((item) => [item.id,
+      <span className="pd-contribution">{item.kind === 'Goal' ? <Flag size={17} aria-hidden="true" /> : <Layers3 size={17} aria-hidden="true" />}
+        <span><Link to={item.to}>{item.name}</Link><small>{item.kind}</small></span></span>,
+      <Achievement score={item.progress} />,
+      percent(item.expected),
+      <span className="pd-issues">
+        {item.behindSchedule && <span className="pd-pill amber">Behind schedule</span>}
+        {item.underperforming && <span className={'pd-pill ' + tone[item.status]}>Underperforming</span>}
+      </span>,
+      fmtDate(item.due),
+    ])} />
 }
 
 function Trend({ points }) {
@@ -191,7 +210,15 @@ function DashboardContent({ state, user, cycle, month, months, admin, department
     ? managedDepartments.some(({ id }) => id === person.departmentId) : managedTeams.some(({ id }) => id === person.teamId)))
   const scope = department ? ['department', managedDepartments.map(({ id }) => id)] : team ? ['team', managedTeams.map(({ id }) => id)] : ['individual', [user.id]]
   const getRows = (date) => admin ? data.rows(date) : data.rows(date, ...scope)
-  const scoreOf = (rows) => admin ? organisationPerformance(data.goalRows(rows)) : performance(rows, department || team)
+  // Admin: Overall Progress = business goals × KPI weight + average Org Fit × Org Fit weight (weights from Admin → Set up).
+  // Org Fit has no monthly history, so the current average is used for every month of the trend.
+  const kpiWeight = state.settings.scoring?.kpiWeight ?? 70
+  const orgFit = orgFitSummary(state, cycle.id)
+  const goalScoreOf = (rows) => organisationPerformance(data.goalRows(rows))
+  const goalContributionOf = (goalScore) => goalScore == null ? null : goalScore * kpiWeight / 100
+  const overallOf = (goalScore) => goalScore == null && orgFit.contribution == null ? null
+    : (goalContributionOf(goalScore) ?? 0) + (orgFit.contribution ?? 0)
+  const scoreOf = (rows) => admin ? overallOf(goalScoreOf(rows)) : performance(rows, department || team)
   const rows = getRows(month.date)
   const score = scoreOf(rows)
   const previous = months.at(-2)
@@ -210,14 +237,19 @@ function DashboardContent({ state, user, cycle, month, months, admin, department
     ])} />
   </Panel>
 
-  const scoreMetric = <Metric icon={Target} label="Overall Progress" value={percent(score)} />
+  const scoreMetric = <Metric icon={Target} label="Overall Progress" value={percent(score)} strong />
   const kpiMetric = <Metric icon={Layers3} color="violet" label={admin || department || team ? 'KPIs' : 'My KPIs'} value={rows.length} />
 
   if (admin) {
+    const goalScore = goalScoreOf(rows)
+    const goalContribution = goalContributionOf(goalScore)
     return <>
       <div className="pd-metrics">
-        {scoreMetric}{kpiMetric}
-        <Metric icon={Flag} label="Goals on track" value={goals.filter(({ score }) => data.status(score) === 'On track').length + ' / ' + goals.length} />
+        {scoreMetric}
+        <Metric icon={Flag} color="green" label="Contribution from Business Goals" value={percent(goalContribution)}
+          sub={'of ' + kpiWeight + '% · goals ' + percent(goalScore) + ' achieved'} />
+        <Metric icon={HeartHandshake} color="violet" label="Organizational Fit" value={percent(orgFit.contribution)}
+          sub={orgFit.average === null ? 'No ratings yet' : 'of ' + orgFit.weight + '% · ' + percent(orgFit.average) + ' average fit'} />
         <Metric icon={CalendarDays} label="KPIs needing attention" value={attention.length} onClick={(event) => {
           attentionButton.current = event.currentTarget
           setAttentionOpen(true)
@@ -245,7 +277,7 @@ function DashboardContent({ state, user, cycle, month, months, admin, department
             <Table columns={['Goal', 'Progress']} rows={goals.map(({ id, name, score }) => [id, <span className="pd-contribution"><Flag size={19} aria-hidden="true" /><Link to={'/goals/' + id}>{name}</Link></span>, <Achievement score={score} />])} />
           </Panel>
           <Panel title="Top Organisation KPIs" to="/kpis" link="View all KPIs"><KpiTable rows={[...rows].sort((a, b) => b.stats.progress - a.stats.progress).slice(0, 3)} compact /></Panel>
-          <Panel title="Key Management Actions" icon={Target} to="/reports" link="View details"><Actions rows={priorities} team /></Panel>
+          <Panel title="Key Management Actions Required" icon={Target} to="/reports" link="View details"><ActionsTable items={managementActions(goals, rows, data.status, month.date)} /></Panel>
         </div>
       </div>
     </>

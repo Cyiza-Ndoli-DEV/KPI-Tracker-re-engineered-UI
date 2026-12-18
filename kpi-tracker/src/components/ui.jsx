@@ -52,18 +52,20 @@ export function Badge({ tone = 'gray', dot, children, title }) {
   )
 }
 
+// Solid colours, one per status, so a goal's status never looks like a type or progress badge.
 const GOAL_STATUS = {
-  draft: ['gray', 'Draft'],
-  ready: ['violet', 'Ready'],
-  running: ['green', 'Running'],
-  stopped: ['red', 'Stopped'],
+  draft: 'Draft',
+  ready: 'Ready',
+  running: 'Running',
+  stopped: 'Stopped',
 }
 export function GoalStatus({ status }) {
-  const [tone, label] = GOAL_STATUS[status] || ['gray', status]
+  const label = GOAL_STATUS[status] || status
   return (
-    <Badge tone={tone} dot>
+    <span className={`badge goal-status ${GOAL_STATUS[status] ? status : 'draft'}`}>
+      <span className="dot" />
       {label}
-    </Badge>
+    </span>
   )
 }
 
@@ -100,27 +102,17 @@ export function ScoreDot({ value, size = 'md', title, muted }) {
   )
 }
 
-/** Progress bar with the percentage beside it — the reports use this instead of score circles. */
-export function PctBar({ value, width = 90, muted, title }) {
-  const v = Number(value) || 0
-  const tone = muted ? 'gray' : toneFor(v)
-  return (
-    <div className="pct-bar" title={title ?? `${round(v, 1)}%`}>
-      <div style={{ width }}><Progress value={v} tone={tone} /></div>
-      <b className={`pct ${tone || ''}`}>{Math.round(v)}%</b>
-    </div>
-  )
+/** Report score: the same coloured percentage circle used elsewhere (width is kept for older callers and ignored). */
+export function PctBar({ value, muted, title }) {
+  return <ScoreDot value={value} muted={muted} title={title} />
 }
 
-/** Headline score for report headers: big percentage, a label and a bar (no circle). */
-export function ScoreTile({ value, label, width = 120 }) {
-  const v = Number(value) || 0
-  const tone = toneFor(v)
+/** Headline score for report headers: a large percentage circle with a label under it. */
+export function ScoreTile({ value, label }) {
   return (
     <div className="score-tile">
-      <div className={`v pct ${tone || ''}`}>{round(v, 0)}%</div>
-      <div className="tiny muted">{label}</div>
-      <div style={{ width }} className="mt-4"><Progress value={v} tone={tone} /></div>
+      <ScoreDot value={value} size="lg" />
+      <div className="tiny muted mt-4">{label}</div>
     </div>
   )
 }

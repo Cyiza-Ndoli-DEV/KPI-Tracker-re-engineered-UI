@@ -13,6 +13,7 @@ export default function OrgFit() {
   const cycle = byId(state.cycles, state.viewCycleId)
   const setup = state.orgFitSetup?.[cycle?.id] ?? defaultRatingSetup
   const [adminTab, setAdminTab] = useState('Categories')
+  const [personalTab, setPersonalTab] = useState('assignments')
   const [, refresh] = useState(0)
   useEffect(() => {
     const timer = setInterval(() => refresh((tick) => tick + 1), 30000)
@@ -29,7 +30,17 @@ export default function OrgFit() {
       </div>
       {state.role === 'admin'
         ? <AdminRatings key={cycle.id} cycle={cycle} setup={setup} status={status} tab={adminTab} setTab={setAdminTab} />
-        : <PersonalRatings key={cycle.id + ':' + currentUserId(state)} cycle={cycle} setup={setup} status={status} />}
+        : <>
+          <div className="card" style={{ padding: '0 12px' }}>
+            <Tabs value={personalTab} onChange={setPersonalTab} tabs={[
+              { key: 'assignments', label: 'Rate colleagues' },
+              { key: 'results', label: 'My results' },
+            ]} />
+          </div>
+          {personalTab === 'assignments'
+            ? <PersonalRatings key={cycle.id + ':' + currentUserId(state)} cycle={cycle} setup={setup} status={status} />
+            : <MyRatingResults key={cycle.id + ':' + currentUserId(state)} cycle={cycle} />}
+        </>}
     </div>
   )
 }
@@ -543,5 +554,126 @@ function RatingForm({ cycle, setup, status, assignment, draft, onDraft, onClose 
         ))}
       </div>
     </Modal>
+  )
+}
+
+// Peer and upward feedback is only shown as an average, and only once this many people have rated,
+// so no single colleague's answers can be read from the summary.
+const MIN_ANONYMOUS_RATINGS = 2
+
+const SOURCE_LABEL = {
+  team: 'From your teammates',
+  beliefs: 'From your supervisors',
+  supervisor: 'From the staff you supervise',
+}
+
+function Stars({ value }) {
+  return (
+    <span className="rating-stars" aria-hidden="true">
+      {scale.map((word, position) => (
+        <Star key={word} size={16} color="#956100" fill={position < Math.round(value) ? '#956100' : 'none'} />
+      ))}
+    </span>
+  )
+}
+
+/** A staff member's own rating results: supervisor ratings in full, everything else as anonymous averages. */
+function MyRatingResults({ cycle }) {
+  const { state } = useStore()
+  const me = byId(state.staff, currentUserId(state))
+  const score = personScore(state, me.id, cycle.id)
+  const received = ratingHistory(state, cycle.id).filter((entry) => entry.staffId === me.id &&
+    entry.section !== 'keeperSelf' && ratingCategoryType(entry.section.split(':')[0], entry.category) !== 'keeperLead')
+
+  const groups = new Map()
+  for (const entry of received) {
+    const type = ratingCategoryType(entry.section.split(':')[0], entry.category)
+    if (!groups.has(entry.section)) groups.set(entry.section, { type, category: entry.category, others: [], self: null })
+    const group = groups.get(entry.section)
+    group.category = entry.category
+    if (entry.reviewerId === me.id) group.self = entry
+    else group.others.push(entry)
+  }
+  const average = (values) => values.reduce((total, value) => total + value, 0) / values.length
+  const criterionAverage = (entries, name) => {
+    const values = entries.flatMap(({ category, ratings }) => {
+      const index = category.dimensions.findIndex(([criterion]) => criterion === name)
+      return index >= 0 && ratings[index] ? [ratings[index]] : []
+    })
+    return values.length ? average(values) : null
+  }
+  const supervisorRatings = received.filter((entry) => entry.reviewerId !== me.id &&
+    ratingCategoryType(entry.section.split(':')[0], entry.category) === 'beliefs')
+    .sort((a, b) => b.month.localeCompare(a.month))
+
+  return (
+    <div className="col gap-20">
+      <div className="card card-pad row wrap gap-20" style={{ alignItems: 'center' }}>
+        <div className="row gap-10">{score.orgFit === null ? <span className="small muted">Not scored yet</span> : <ScoreDot value={score.orgFit} />}
+          <div><div className="semi">Organizational Fit score</div><div className="tiny muted">{cycle.name}</div></div></div>
+        <div className="row gap-10"><Users size={20} color="var(--blue-600)" />
+          <div><div className="semi">{received.filter((entry) => entry.reviewerId !== me.id).length} rating{received.filter((entry) => entry.reviewerId !== me.id).length === 1 ? '' : 's'} received</div>
+            <div className="tiny muted">Teammates’ ratings are shown only as averages</div></div></div>
+      </div>
+
+      <section className="card">
+        <div className="card-head"><Star size={18} color="var(--blue-600)" /><h3>Summary of my ratings</h3></div>
+        {!groups.size ? <p className="card-body small muted">Nobody has rated you in this cycle yet.</p> : (
+          <div className="card-body col gap-20">
+            {[...groups].map(([section, { type, category, others, self }]) => {
+              const hidden = type !== 'beliefs' && others.length > 0 && others.length < MIN_ANONYMOUS_RATINGS
+              const all = others.flatMap(({ ratings }) => ratings)
+              return (
+                <section key={section} className="col gap-6">
+                  <div className="rating-dimension">
+                    <h3>{category.name}</h3>
+                    {others.length > 0 && !hidden && <b>{average(all).toFixed(2)} / 5 ({fmtPct(average(all) / 5 * 100, 0)})</b>}
+                  </div>
+                  <div className="small muted">{SOURCE_LABEL[type]} · {others.length} rating{others.length === 1 ? '' : 's'}{self ? ' · plus your self-assessment' : ''}</div>
+                  {hidden && <p className="small muted">Results appear once at least {MIN_ANONYMOUS_RATINGS} people have rated you, so no single rating can be identified.</p>}
+                  <table className="table">
+                    <thead><tr><th>Criterion</th><th>{SOURCE_LABEL[type]}</th>{self && <th>Your self-assessment</th>}</tr></thead>
+                    <tbody>{category.dimensions.map(([name]) => {
+                      const avg = hidden ? null : criterionAverage(others, name)
+                      const mine = self ? criterionAverage([self], name) : null
+                      return (
+                        <tr key={name}>
+                          <td>{name}</td>
+                          <td>{avg === null ? <span className="tiny muted">—</span> : <span className="row gap-6"><Stars value={avg} /><span className="small">{avg.toFixed(2)} / 5</span></span>}</td>
+                          {self && <td>{mine === null ? '—' : <span className="row gap-6"><Stars value={mine} /><span className="small">{mine} / 5</span></span>}</td>}
+                        </tr>
+                      )
+                    })}</tbody>
+                  </table>
+                </section>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="card-head"><Users size={18} color="var(--blue-600)" /><h3>How my supervisors rated me</h3></div>
+        {!supervisorRatings.length ? <p className="card-body small muted">None of your supervisors has rated you in this cycle yet.</p> : (
+          <div className="card-body col gap-20">
+            {supervisorRatings.map((entry) => (
+              <section key={entry.reviewerId + ':' + entry.section + ':' + entry.month} className="col gap-6">
+                <div className="rating-dimension">
+                  <div><div className="semi">{byId(state.staff, entry.reviewerId)?.name ?? 'Supervisor'}</div>
+                    <div className="tiny muted">{byId(state.staff, entry.reviewerId)?.title} · {entry.category.name} · {monthLabel(entry.month)}</div></div>
+                  <b>{average(entry.ratings).toFixed(2)} / 5</b>
+                </div>
+                {entry.category.dimensions.map(([name], index) => (
+                  <div className="rating-dimension" key={name}>
+                    <span>{name}</span>
+                    <span className="row gap-6"><Stars value={entry.ratings[index]} /><span className="tiny muted">{entry.ratings[index]} of 5 · {scale[entry.ratings[index] - 1]}</span></span>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
   )
 }

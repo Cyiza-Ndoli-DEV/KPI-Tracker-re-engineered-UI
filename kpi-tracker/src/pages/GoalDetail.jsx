@@ -5,20 +5,8 @@ import { BackLink, Ring, GoalStatus, Badge, Progress, Link, Empty, Tabs, useFeed
 import { AllocationTree, AddMemberModal, UpdateModal, ReuseModal, valueLabel } from '../components/KpiWidgets'
 import { LeaverModal, EditGoalModal, AddKpiModal, EditSharesModal } from '../components/ChangeModals'
 import GoalTracking from '../components/GoalTracking'
-import { byId, goalKpis, goalProgress, kpiProgress, currentPeriod, childAllocations, KPI_TYPES } from '../lib/calc'
+import { byId, goalKpis, goalProgress, kpiProgress, currentPeriod, childAllocations, goalStartCheck, KPI_TYPES } from '../lib/calc'
 import { fmtRange, fmtDate, todayISO } from '../lib/utils'
-
-export function goalStartCheck(state, goal) {
-  const cycle = byId(state.cycles, goal.cycleId)
-  const kpis = goalKpis(state, goal.id)
-  const checks = [
-    { ok: goal.status === 'ready', label: 'Setup saved (status Ready)' },
-    { ok: kpis.length > 0 && kpis.every((k) => { const p = currentPeriod(state, k.id); return p && childAllocations(state, p.id, null).length > 0 }), label: 'Every KPI is allocated to at least one department' },
-    { ok: cycle?.status === 'active', label: `Review cycle is active (${cycle?.name})` },
-    { ok: goal.startDate <= todayISO(), label: `Start date reached (${fmtDate(goal.startDate)})` },
-  ]
-  return { checks, ok: checks.every((c) => c.ok) }
-}
 
 export default function GoalDetail({ id }) {
   const { state, startGoal, stopGoal } = useStore()

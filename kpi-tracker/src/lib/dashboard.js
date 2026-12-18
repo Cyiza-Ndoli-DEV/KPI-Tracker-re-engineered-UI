@@ -1,5 +1,5 @@
-import { bandsOf, byId, cycleGoals, goalKpis, hasLeft, kpiPeriods, nodeStats } from './calc'
-import { maxISO, minISO, todayISO } from './utils'
+import { bandsOf, byId, cycleGoals, goalKpis, hasLeft, kpiPeriods, nodeStats, orgFitOf } from './calc'
+import { daysBetween, maxISO, minISO, todayISO } from './utils'
 
 const monthLabel = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
@@ -102,4 +102,44 @@ export function contributions(state, rows, includeDepartment, date) {
     share: group.kpi.type === 'sum' && target > 0 ? allocationTarget / target * 100 : null,
     score: group.kpi.type === 'sum' ? (allocationTarget > 0 ? rows.reduce((sum, row) => sum + row.stats.current, 0) / allocationTarget * 100 : null) : performance(rows, false),
   }))
+}
+
+/** Share of the time between start and end that has passed on `date`, 0–100: the progress expected by then. */
+export function expectedProgress(start, end, date) {
+  if (!start || !end || date < start) return 0
+  if (date >= end) return 100
+  return daysBetween(start, date) / daysBetween(start, end) * 100
+}
+
+// Progress may trail the time-based expectation by this many points before it counts as behind schedule.
+const SCHEDULE_TOLERANCE = 5
+
+/**
+ * Goals and organisation KPIs that are behind schedule (progress trails the time elapsed)
+ * or underperforming (At risk or Behind on the performance bands). Largest gap first, goals before KPIs.
+ */
+export function managementActions(goals, kpiRows, status, date) {
+  const check = (kind, id, name, to, progress, start, end) => {
+    if (progress == null) return []
+    const expected = expectedProgress(start, end, date)
+    const behindSchedule = progress < expected - SCHEDULE_TOLERANCE
+    const underperforming = ['At risk', 'Behind'].includes(status(progress))
+    return behindSchedule || underperforming
+      ? [{ kind, id: kind + ':' + id, name, to, progress, expected, gap: expected - progress, behindSchedule, underperforming, status: status(progress), due: end }]
+      : []
+  }
+  const items = [
+    ...goals.flatMap((goal) => check('Goal', goal.id, goal.name, '/goals/' + goal.id, goal.score, goal.startDate, goal.endDate)),
+    ...kpiRows.flatMap(({ kpi, period, stats, to }) => check('KPI', kpi.id, kpi.name, to, stats.progress, period.startDate, period.endDate)),
+  ]
+  return items.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'Goal' ? -1 : 1) || b.gap - a.gap)
+}
+
+/** Average Org Fit score of active staff who have one, and how much it adds to the final score. */
+export function orgFitSummary(state, cycleId) {
+  const scores = state.staff.filter((person) => person.active !== false)
+    .map((person) => orgFitOf(state, person.id, cycleId)).filter((score) => score !== null)
+  const weight = state.settings.scoring?.orgFitWeight ?? 30
+  const average = scores.length ? scores.reduce((total, score) => total + score, 0) / scores.length : null
+  return { average, rated: scores.length, weight, contribution: average === null ? null : average * weight / 100 }
 }

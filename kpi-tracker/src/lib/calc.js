@@ -134,6 +134,19 @@ export function goalProgress(state, goal, asOf) {
   return sum(kpis.map((k) => kpiProgress(state, k, null, asOf).progress * ((k.weight || 100 / kpis.length) / totalW)))
 }
 
+/** What must be true before a goal can start running. Used by the goal page and bulk activation. */
+export function goalStartCheck(state, goal, today = todayISO()) {
+  const cycle = byId(state.cycles, goal.cycleId)
+  const kpis = goalKpis(state, goal.id)
+  const checks = [
+    { ok: goal.status === 'ready', label: 'Setup saved (status Ready)' },
+    { ok: kpis.length > 0 && kpis.every((k) => { const p = currentPeriod(state, k.id); return p && childAllocations(state, p.id, null).length > 0 }), label: 'Every KPI is allocated to at least one department' },
+    { ok: cycle?.status === 'active', label: `Review cycle is active (${cycle?.name})` },
+    { ok: goal.startDate <= today, label: `Start date reached (${fmtDate(goal.startDate)})` },
+  ]
+  return { checks, ok: checks.every((c) => c.ok) }
+}
+
 export function cycleGoals(state, cycleId) {
   return state.goals.filter((g) => g.cycleId === cycleId)
 }

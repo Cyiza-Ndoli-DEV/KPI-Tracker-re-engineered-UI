@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Target, Wand2, FileClock } from 'lucide-react'
+import { Target, Wand2, FileClock, Play } from 'lucide-react'
 import { useStore } from '../store'
-import { Link, Empty, SearchField } from '../components/ui'
+import { Link, Empty, SearchField, useFeedback } from '../components/ui'
 import GoalsTable from '../components/GoalsTable'
-import { byId, cycleGoals, KPI_TYPES } from '../lib/calc'
+import { byId, cycleGoals, goalStartCheck, KPI_TYPES } from '../lib/calc'
 const goalStatuses = { ready: 'Ready', running: 'Running', stopped: 'Stopped', draft: 'Draft' }
 
 export default function Goals() {
-  const { state } = useStore()
+  const { state, startGoals } = useStore()
+  const { toast, confirm } = useFeedback()
+  const [selected, setSelected] = useState(() => new Set())
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
   const [type, setType] = useState('all')
@@ -20,6 +22,19 @@ export default function Goals() {
   const hasFilters = Boolean(query || status !== 'all' || type !== 'all')
   const drafts = state.drafts.filter((d) => d.cycleId === cycle.id)
   const isAdmin = state.role === 'admin'
+  // only goals that are visible and can still start are activated
+  const toStart = filtered.filter((g) => selected.has(g.id) && goalStartCheck(state, g).ok)
+  const activate = async () => {
+    const names = toStart.map((g) => g.name)
+    if (!(await confirm({
+      title: `Start ${names.length} goal${names.length > 1 ? 's' : ''}?`,
+      message: `${names.join(', ')} will start running. People can record results from today.`,
+      okLabel: 'Start goals',
+    }))) return
+    startGoals(toStart.map((g) => g.id))
+    setSelected(new Set())
+    toast(`${names.length} goal${names.length > 1 ? 's are' : ' is'} now running.`)
+  }
   return (
     <div>
       <div className="page-head">
@@ -46,13 +61,20 @@ export default function Goals() {
             </select>
           </label>
           {hasFilters && <button type="button" className="btn ghost sm" onClick={() => { setSearch(''); setStatus('all'); setType('all') }}>Clear filters</button>}
+          {isAdmin && <>
+            <div className="spacer" />
+            <button type="button" className="btn success sm" disabled={!toStart.length} onClick={activate}
+              title={toStart.length ? 'Start every selected goal' : 'Tick goals with status Ready to start them together'}>
+              <Play size={14} /> Start selected{toStart.length ? ` (${toStart.length})` : ''}
+            </button>
+          </>}
         </div>
         {goals.length === 0 ? (
           <Empty icon={<Target />} title="No goals in this cycle" />
         ) : filtered.length === 0 ? (
           <Empty icon={<Target />} title="No goals match these filters" />
         ) : (
-          <GoalsTable goals={filtered} deep={false} />
+          <GoalsTable goals={filtered} deep={false} selection={isAdmin ? { selected, onChange: setSelected } : undefined} />
         )}
       </div>
     </div>

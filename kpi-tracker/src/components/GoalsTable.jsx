@@ -2,7 +2,7 @@ import { Fragment } from 'react'
 import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
 import { useStore } from '../store'
 import { GoalStatus, Badge, Progress, navigate, toneFor, ScoreDot } from './ui'
-import { goalKpis, goalProgress, kpiProgress, currentPeriod, KPI_TYPES } from '../lib/calc'
+import { goalKpis, goalProgress, kpiProgress, currentPeriod, goalStartCheck, KPI_TYPES } from '../lib/calc'
 import { fmtRange, fmtPct } from '../lib/utils'
 import { valueLabel } from './KpiWidgets'
 import { AllocRows, KpiIcon, Toggle, useOpenState } from './Hierarchy'
@@ -13,7 +13,11 @@ import { useState } from 'react'
  * Organization goals as a table: each goal is tracked on its own (100%).
  * Expand a goal to see the KPIs attached to it, and a KPI to see who contributes (department → team → person).
  */
-export default function GoalsTable({ goals, deep = true }) {
+/**
+ * selection (optional): { selected: Set of goal ids, onChange(nextSet) }. Shows a checkbox per goal; only goals
+ * that pass every start check can be ticked, so "select all" picks exactly the goals that can be activated.
+ */
+export default function GoalsTable({ goals, deep = true, selection }) {
   const { state } = useStore()
   // goals start open (their KPIs visible); KPI hierarchies start closed
   const { isOpen, toggle, setAll } = useOpenState((id) => id.startsWith('g:'))
@@ -26,6 +30,16 @@ export default function GoalsTable({ goals, deep = true }) {
     setAll(kpiIds, RANK[v] >= RANK.department)
   }
   const allOpen = goalIds.every(isOpen) && (!deep || kpiIds.every(isOpen))
+  const startable = selection ? goals.filter((g) => goalStartCheck(state, g).ok).map((g) => g.id) : []
+  const allSelected = startable.length > 0 && startable.every((id) => selection.selected.has(id))
+  const someSelected = startable.some((id) => selection?.selected.has(id))
+  const toggleGoal = (id) => {
+    const next = new Set(selection.selected)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    selection.onChange(next)
+  }
+  const cols = selection ? 9 : 8
   return (
     <>
       <div className="row table-toolbar">
@@ -36,9 +50,17 @@ export default function GoalsTable({ goals, deep = true }) {
         </button>
       </div>
       <table className="table goals-table">
-        <colgroup><col style={{ width: '30%' }} /><col style={{ width: '8%' }} /><col style={{ width: '9%' }} /><col style={{ width: '11%' }} /><col style={{ width: '13%' }} /><col style={{ width: '12%' }} /><col style={{ width: '8%' }} /><col style={{ width: '9%' }} /></colgroup>
+        <colgroup>{selection && <col style={{ width: 36 }} />}<col style={{ width: '30%' }} /><col style={{ width: '8%' }} /><col style={{ width: '9%' }} /><col style={{ width: '11%' }} /><col style={{ width: '13%' }} /><col style={{ width: '12%' }} /><col style={{ width: '8%' }} /><col style={{ width: '9%' }} /></colgroup>
         <thead>
           <tr>
+            {selection && (
+              <th>
+                <input type="checkbox" aria-label="Select all goals that can be activated" checked={allSelected}
+                  ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected }}
+                  disabled={!startable.length} title={startable.length ? 'Select all goals that can be activated' : 'No goal here can be activated'}
+                  onChange={() => selection.onChange(allSelected ? new Set() : new Set(startable))} />
+              </th>
+            )}
             <th>{deep ? 'Goal / KPI / contributor' : 'Goal / KPI'}</th>
             <th>Type</th>
             <th>Status</th>
@@ -56,6 +78,17 @@ export default function GoalsTable({ goals, deep = true }) {
           return (
             <tbody key={g.id} className="goal-group">
               <tr className="clickable goal-row" onClick={() => navigate(`/goals/${g.id}`)}>
+                {selection && (() => {
+                  const check = goalStartCheck(state, g)
+                  const why = check.checks.filter((c) => !c.ok).map((c) => c.label).join('; ')
+                  return (
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" aria-label={`Select ${g.name}`} checked={selection.selected.has(g.id)} disabled={!check.ok}
+                        title={check.ok ? 'Select to activate' : g.status === 'running' ? 'Already running' : `Cannot activate yet. Missing: ${why}`}
+                        onChange={() => toggleGoal(g.id)} />
+                    </td>
+                  )
+                })()}
                 <td>
                   <div className="row gap-6">
                     <Toggle open={gOpen} onClick={() => toggle(`g:${g.id}`)} disabled={!ks.length} />
@@ -72,7 +105,7 @@ export default function GoalsTable({ goals, deep = true }) {
                 <td className="right small muted">goal total</td>
               </tr>
               {gOpen && ks.length === 0 && (
-                <tr><td colSpan={8}><div className="small muted" style={{ paddingLeft: 58 }}>No KPIs attached to this goal yet.</div></td></tr>
+                <tr><td colSpan={cols}><div className="small muted" style={{ paddingLeft: 58 }}>No KPIs attached to this goal yet.</div></td></tr>
               )}
               {gOpen &&
                 ks.map((k) => {
@@ -82,6 +115,7 @@ export default function GoalsTable({ goals, deep = true }) {
                   return (
                     <Fragment key={k.id}>
                       <tr className="clickable kpi-row" onClick={() => navigate(`/kpis/${k.id}`)}>
+                        {selection && <td />}
                         <td>
                           <div className="row gap-6" style={{ paddingLeft: 26 }}>
                             <Toggle open={kOpen} onClick={() => toggle(`k:${k.id}`)} disabled={!deep} />

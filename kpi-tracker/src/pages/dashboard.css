@@ -121,3 +121,8 @@
 .pd-chart-point:hover .pd-point-label, .pd-chart-point:focus-visible .pd-point-label { visibility: visible; }
 .pd-chart-point:focus-visible { outline: none; }
 .pd-chart-point:focus-visible .pd-point { stroke: var(--pd-ink); stroke-width: 2px; }
+
+/* Overall Progress label stands out from the other cards */
+.pd-metric-label-strong { font-weight: 700; }
+.pd-metric-sub { display: block; margin-top: 2px; font-size: 12px; color: #56657c; line-height: 1.25; }
+.pd-issues { display: inline-flex; flex-wrap: wrap; gap: 4px; }
